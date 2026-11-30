@@ -57,7 +57,7 @@ Packer builds on **`s-2vcpu-4gb`**. Marketplace Droplets should use **at least 4
 
 ## What Gets Installed
 
-- **OpenClaw** `v2026.10.7` (pinned via `application_version` in `template.json`)
+- **OpenClaw** `v2026.11.12` (pinned via `application_version` in `template.json`)
 - **Node.js 24** ≥**24.22.1** — remediates CVE-2026-111497 (Brotli RCE; trackers VULN-5695 / VULN-5716 are labels for that CVE) — and **Docker** (sandbox image built at snapshot time and on first boot)
 - **Caddy** – reverse proxy on ports 80/443 to `127.0.0.1:18789` with shortlived TLS by IP
 - **UFW** – SSH (rate-limited), HTTP, HTTPS
@@ -88,7 +88,7 @@ Packer builds on **`s-2vcpu-4gb`**. Marketplace Droplets should use **at least 4
 
 ## Version Pinning
 
-Edit `application_version` in `template.json` (OpenClaw npm version, e.g. `v2026.10.7`), then rebuild.
+Edit `application_version` in `template.json` (OpenClaw npm version, e.g. `v2026.11.12`), then rebuild.
 
 ## On-droplet updates (shown in MOTD)
 
@@ -96,13 +96,18 @@ Edit `application_version` in `template.json` (OpenClaw npm version, e.g. `v2026
 sudo /opt/update-openclaw.sh              # latest from npm only
 ```
 
-The update script upgrades Node when below the CVE floor, refreshes `openclaw.service` PATH (`/usr/bin` first), stops the gateway, installs `openclaw@latest`, runs `openclaw doctor --fix --yes --non-interactive` with `OPENCLAW_SERVICE_REPAIR_POLICY=external` (required because the 1-Click unit is root-owned/custom, not CLI-managed), plus `sync-openclaw-gateway.sh`, and restarts only if doctor succeeds. If doctor fails mid-upgrade, the gateway is left stopped on the new package for manual repair.
+The update script upgrades Node when below the CVE floor, refreshes `openclaw.service` PATH (`/usr/bin` first), stops the gateway, resolves npm `latest` to an **exact** `openclaw@<version>` pin (does not install via the floating `@latest` tag), runs `openclaw doctor --fix --yes --non-interactive` with `OPENCLAW_SERVICE_REPAIR_POLICY=external` (required because the 1-Click unit is root-owned/custom, not CLI-managed), syncs gateway config, ensures `openclaw-sandbox:trixie-slim` exists, and restarts only if doctor **and** the sandbox build succeed. If either fails mid-upgrade, the gateway is left stopped on the new package for manual repair.
+
+When patching these helpers onto a live droplet (without a Marketplace rebuild), refresh **`/opt/build-openclaw-sandbox.sh` and `/opt/openclaw-sandbox/Dockerfile` together** — the build script refuses to tag `trixie-slim` from a bookworm Dockerfile.
 
 ### Live-droplet smoke (after deploying the script)
 
 ```bash
 # 1) Manual doctor with external policy
+# cd is required: sudo -u keeps /root as cwd, and OpenClaw's SQLite worker
+# then fails with spawn /usr/bin/node EACCES (openclaw#204678).
 sudo systemctl stop openclaw
+cd /home/openclaw
 sudo -u openclaw -H env HOME=/home/openclaw OPENCLAW_SERVICE_REPAIR_POLICY=external \
   openclaw doctor --fix --yes --non-interactive
 sudo systemctl start openclaw
@@ -111,7 +116,7 @@ sudo systemctl start openclaw
 sudo /opt/update-openclaw.sh
 ```
 
-Expect doctor to enter maintenance (no “ownership or shutdown could not be verified”), then the gateway to restart.
+Expect doctor to enter maintenance (no “ownership or shutdown could not be verified” / no spawn EACCES), then the gateway to restart.
 
 ## License
 
