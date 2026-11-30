@@ -96,7 +96,7 @@ Edit `application_version` in `template.json` (OpenClaw npm version, e.g. `v2026
 sudo /opt/update-openclaw.sh              # latest from npm only
 ```
 
-The update script upgrades Node when below the CVE floor, refreshes `openclaw.service` PATH (`/usr/bin` first), stops the gateway, installs `openclaw@latest`, runs `openclaw doctor --fix --yes --non-interactive` with `OPENCLAW_SERVICE_REPAIR_POLICY=external` (required because the 1-Click unit is root-owned/custom, not CLI-managed), syncs gateway config, ensures `openclaw-sandbox:trixie-slim` exists, and restarts only if doctor **and** the sandbox build succeed. If either fails mid-upgrade, the gateway is left stopped on the new package for manual repair.
+The update script upgrades Node when below the CVE floor, refreshes `openclaw.service` PATH (`/usr/bin` first), stops the gateway, resolves npm `latest` to an **exact** `openclaw@<version>` pin (does not install via the floating `@latest` tag), runs `openclaw doctor --fix --yes --non-interactive` with `OPENCLAW_SERVICE_REPAIR_POLICY=external` (required because the 1-Click unit is root-owned/custom, not CLI-managed), syncs gateway config, ensures `openclaw-sandbox:trixie-slim` exists, and restarts only if doctor **and** the sandbox build succeed. If either fails mid-upgrade, the gateway is left stopped on the new package for manual repair.
 
 When patching these helpers onto a live droplet (without a Marketplace rebuild), refresh **`/opt/build-openclaw-sandbox.sh` and `/opt/openclaw-sandbox/Dockerfile` together** — the build script refuses to tag `trixie-slim` from a bookworm Dockerfile.
 

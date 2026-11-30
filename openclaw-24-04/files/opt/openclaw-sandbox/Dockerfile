@@ -1,6 +1,8 @@
 # OpenClaw agent sandbox (matches upstream scripts/docker/sandbox/Dockerfile).
 # Classic docker.io build (no BuildKit cache mounts) for Marketplace images.
-FROM debian:trixie-slim
+# Pin the Debian base digest (same as openclaw v2026.11.12 upstream) — do not
+# float on an unpinned debian:trixie-slim tag.
+FROM debian:trixie-slim@sha256:a29215f6a35e51e22adffa17f89e9d2ef06214e64a2bad10d765c46aea49f11f
 
 ENV DEBIAN_FRONTEND=noninteractive
 

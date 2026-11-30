@@ -21,9 +21,10 @@ fi
 
 # Refuse to tag trixie-slim from a stale bookworm Dockerfile (common when a live
 # droplet only receives the updated build script without the matching Dockerfile).
+# Accept digest-pinned forms: debian:trixie-slim@sha256:...
 if [[ "$IMAGE_NAME" == *trixie* ]] \
-    && ! grep -Eq '^FROM[[:space:]]+debian:trixie-slim([[:space:]]|@|$)' "$DOCKERFILE"; then
-    echo "❌ Error: ${DOCKERFILE} must use FROM debian:trixie-slim for ${IMAGE_NAME}." >&2
+    && ! grep -Eq '^FROM[[:space:]]+debian:trixie-slim(@sha256:[0-9a-f]+)?([[:space:]]|$)' "$DOCKERFILE"; then
+    echo "❌ Error: ${DOCKERFILE} must use FROM debian:trixie-slim[@sha256:…] for ${IMAGE_NAME}." >&2
     echo "   Update /opt/openclaw-sandbox/Dockerfile together with this build script," >&2
     echo "   then re-run: sudo /opt/build-openclaw-sandbox.sh" >&2
     exit 1

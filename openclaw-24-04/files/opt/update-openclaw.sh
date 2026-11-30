@@ -39,9 +39,9 @@ usage() {
     cat <<'EOF'
 Usage: /opt/update-openclaw.sh
 
-Installs the latest OpenClaw release from npm. Stops the gateway, runs
-doctor --fix with OPENCLAW_SERVICE_REPAIR_POLICY=external, syncs gateway
-config, and restarts.
+Resolves the current npm "latest" to an exact version, installs that pin,
+stops the gateway, runs doctor --fix with OPENCLAW_SERVICE_REPAIR_POLICY=external,
+syncs gateway config, ensures the sandbox image, and restarts.
 EOF
 }
 
@@ -230,7 +230,17 @@ run_openclaw_doctor_fix() {
         echo "❌ Error: missing ${OPENCLAW_HOME}; cannot run doctor." >&2
         return 1
     fi
-    chown -R "${OPENCLAW_USER}:${OPENCLAW_USER}" "${OPENCLAW_HOME}/.openclaw" 2>/dev/null || true
+
+    # Ownership must succeed before doctor; swallowing chown errors makes later
+    # SQLite/state failures look like corruption instead of permissions.
+    local state_dir="${OPENCLAW_HOME}/.openclaw"
+    if [ -e "$state_dir" ]; then
+        if ! chown -R "${OPENCLAW_USER}:${OPENCLAW_USER}" "$state_dir"; then
+            echo "❌ Error: failed to chown ${state_dir} to ${OPENCLAW_USER}:${OPENCLAW_USER}." >&2
+            echo "   Fix ownership (e.g. immutable attrs / mount options), then retry doctor." >&2
+            return 1
+        fi
+    fi
 
     (
         cd "$OPENCLAW_HOME" || exit 1
@@ -254,18 +264,31 @@ case "${1:-}" in
         ;;
 esac
 
-echo "Updating OpenClaw to latest from npm..."
+echo "Updating OpenClaw from npm (resolve latest → exact version pin)..."
 
 ensure_node_for_openclaw
 stop_openclaw_for_maintenance
 
-echo "Installing openclaw@latest from npm..."
-if npm install -g openclaw@latest; then
+# Avoid the floating "latest" dist-tag at install time: resolve once, then pin.
+TARGET_VERSION="$(npm view openclaw version 2>/dev/null || true)"
+if [ -z "${TARGET_VERSION}" ]; then
+    echo "❌ Error: could not resolve openclaw version from npm (npm view openclaw version)." >&2
+    systemctl start openclaw || true
+    exit 1
+fi
+
+echo "Installing openclaw@${TARGET_VERSION} from npm..."
+if npm install -g "openclaw@${TARGET_VERSION}"; then
     echo "OpenClaw package install succeeded."
 
     INSTALLED_VERSION="$(npm list -g openclaw --depth=0 2>/dev/null | grep openclaw@ | sed 's/.*openclaw@//' | sed 's/ .*//' || true)"
     if [ -z "${INSTALLED_VERSION}" ]; then
         echo "❌ Error: openclaw installed but version could not be detected" >&2
+        systemctl start openclaw || true
+        exit 1
+    fi
+    if [ "${INSTALLED_VERSION}" != "${TARGET_VERSION}" ]; then
+        echo "❌ Error: installed openclaw@${INSTALLED_VERSION} but expected @${TARGET_VERSION}." >&2
         systemctl start openclaw || true
         exit 1
     fi
@@ -336,7 +359,7 @@ if npm install -g openclaw@latest; then
         exit 1
     fi
 else
-    echo "❌ Error: Failed to install openclaw@latest" >&2
+    echo "❌ Error: Failed to install openclaw@${TARGET_VERSION}" >&2
     systemctl start openclaw || true
     exit 1
 fi

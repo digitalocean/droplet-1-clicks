@@ -88,7 +88,7 @@ If Serverless Inference was not passed at create time, the first-login wizard ca
 sudo /opt/update-openclaw.sh
 ```
 
-The script installs `openclaw@latest` and updates `OPENCLAW_VERSION` in `/opt/openclaw.env` after a successful install. Prefer the SSH helper over the Control UI update button on this 1-Click image.
+The script resolves npm `latest` to an exact `openclaw@<version>` pin, installs that version, and updates `OPENCLAW_VERSION` in `/opt/openclaw.env` after a successful install. Prefer the SSH helper over the Control UI update button on this 1-Click image.
 
 If the Control UI or CLI misbehaves after an update (including agent DB errors like `schema version N; run openclaw doctor --fix`), stop the gateway first so doctor can take exclusive SQLite maintenance, then repair. The 1-Click uses a root-owned custom `openclaw.service`, so doctor must use `OPENCLAW_SERVICE_REPAIR_POLICY=external`:
 
