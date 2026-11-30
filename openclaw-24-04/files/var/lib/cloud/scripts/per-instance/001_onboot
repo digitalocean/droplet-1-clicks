@@ -79,7 +79,7 @@ fi
 chmod +x /opt/sync-openclaw-gateway.sh
 chmod +x /opt/build-openclaw-sandbox.sh
 /opt/build-openclaw-sandbox.sh || {
-    echo "ERROR: failed to build openclaw-sandbox:bookworm-slim (required for sandbox.mode=all)." >&2
+    echo "ERROR: failed to build openclaw-sandbox:trixie-slim (required for sandbox.mode=all)." >&2
     exit 1
 }
 /opt/sync-openclaw-gateway.sh

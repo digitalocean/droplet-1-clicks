@@ -55,6 +55,7 @@ on the channels you already use (WhatsApp, Telegram, Slack, Discord, and more).
   stop the gateway first, then repair with external service policy
   (1-Click openclaw.service is not CLI-managed):
     sudo systemctl stop openclaw
+    cd /home/openclaw   # required: openclaw cannot use root's /root cwd
     sudo -u openclaw -H env HOME=/home/openclaw OPENCLAW_SERVICE_REPAIR_POLICY=external \
       openclaw doctor --fix --yes --non-interactive
     sudo systemctl start openclaw

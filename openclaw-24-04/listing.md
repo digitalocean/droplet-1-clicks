@@ -32,7 +32,7 @@ OpenClaw runs the gateway on the host and uses Docker for sandboxes. The Control
 ## Included System Components
 
 - **Ubuntu 24.04 LTS**
-- **OpenClaw** `v2026.10.7` (version pinned in the image build)
+- **OpenClaw** `v2026.11.12` (version pinned in the image build)
 - **Node.js 24** (≥**24.22.1**, remediates CVE-2026-111497) and **Docker**
 - **Caddy** reverse proxy (ports 80/443 → gateway on localhost:18789)
 - **UFW** and **fail2ban**
@@ -94,6 +94,7 @@ If the Control UI or CLI misbehaves after an update (including agent DB errors l
 
 ```bash
 sudo systemctl stop openclaw
+cd /home/openclaw   # required: openclaw cannot use root's /root cwd (EACCES)
 sudo -u openclaw -H env HOME=/home/openclaw OPENCLAW_SERVICE_REPAIR_POLICY=external \
   openclaw doctor --fix --yes --non-interactive
 sudo systemctl start openclaw
@@ -103,7 +104,7 @@ sudo /opt/ensure-openclaw-ready.sh
 sudo /opt/apply-inference-from-env.sh
 ```
 
-`/opt/update-openclaw.sh` already stops the gateway, runs that doctor command (with `OPENCLAW_SERVICE_REPAIR_POLICY=external`), syncs gateway config, and only restarts OpenClaw if doctor succeeds. If doctor fails mid-upgrade, the gateway is left stopped on the newly installed package for manual repair.
+`/opt/update-openclaw.sh` already stops the gateway, runs that doctor command (with `OPENCLAW_SERVICE_REPAIR_POLICY=external`), syncs gateway config, ensures `openclaw-sandbox:trixie-slim` is present, and only restarts OpenClaw if doctor **and** the sandbox build succeed. If either fails mid-upgrade, the gateway is left stopped on the newly installed package for manual repair. When hot-patching helpers onto a live droplet, update `/opt/build-openclaw-sandbox.sh` and `/opt/openclaw-sandbox/Dockerfile` together.
 
 systemd: `systemctl {start|stop|restart|status} openclaw`  
 Logs: `journalctl -u openclaw -f`

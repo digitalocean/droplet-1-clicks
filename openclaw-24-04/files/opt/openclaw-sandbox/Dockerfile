@@ -1,5 +1,6 @@
 # OpenClaw agent sandbox (matches upstream scripts/docker/sandbox/Dockerfile).
-FROM debian:bookworm-slim
+# Classic docker.io build (no BuildKit cache mounts) for Marketplace images.
+FROM debian:trixie-slim
 
 ENV DEBIAN_FRONTEND=noninteractive
 

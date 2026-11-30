@@ -10,8 +10,12 @@
 # Doctor must run with the gateway stopped (state DB ownership). The 1-Click
 # unit is root-owned/custom (not CLI-managed), so doctor needs:
 #   OPENCLAW_SERVICE_REPAIR_POLICY=external
+# Always cd to /home/openclaw first: sudo -u keeps the caller's cwd, and
+# OpenClaw's SQLite worker fails with spawn /usr/bin/node EACCES when that
+# cwd is unreadable to openclaw (e.g. /root mode 700). See openclaw#204678.
 # Manual repair:
 #   systemctl stop openclaw
+#   cd /home/openclaw
 #   sudo -u openclaw -H env HOME=/home/openclaw OPENCLAW_SERVICE_REPAIR_POLICY=external \
 #     openclaw doctor --fix --yes --non-interactive
 #   systemctl start openclaw
@@ -217,9 +221,23 @@ run_openclaw_doctor_fix() {
     # HOME must be the openclaw user home so doctor finds ~/.openclaw state.
     # OPENCLAW_SERVICE_REPAIR_POLICY=external: 1-Click openclaw.service is
     # root-owned/custom; doctor must not try to own its lifecycle.
-    sudo -u "$OPENCLAW_USER" -H env HOME="$OPENCLAW_HOME" \
-        OPENCLAW_SERVICE_REPAIR_POLICY=external \
-        openclaw doctor --fix --yes --non-interactive
+    #
+    # sudo -u preserves the caller's cwd. OpenClaw's SQLite read-only worker
+    # passes that cwd to child spawn; if it is unreadable to openclaw (typical
+    # when root runs this from /root), spawn fails with EACCES and doctor
+    # misreports an unreadable state database (openclaw#204678 / PR #204714).
+    if [ ! -d "$OPENCLAW_HOME" ]; then
+        echo "❌ Error: missing ${OPENCLAW_HOME}; cannot run doctor." >&2
+        return 1
+    fi
+    chown -R "${OPENCLAW_USER}:${OPENCLAW_USER}" "${OPENCLAW_HOME}/.openclaw" 2>/dev/null || true
+
+    (
+        cd "$OPENCLAW_HOME" || exit 1
+        sudo -u "$OPENCLAW_USER" -H env HOME="$OPENCLAW_HOME" \
+            OPENCLAW_SERVICE_REPAIR_POLICY=external \
+            openclaw doctor --fix --yes --non-interactive
+    )
 }
 
 case "${1:-}" in
@@ -267,6 +285,7 @@ if npm install -g openclaw@latest; then
         echo "   Docs: https://docs.openclaw.ai/reference/database-schemas" >&2
         echo "   Gateway left stopped on openclaw@${INSTALLED_VERSION}. Retry:" >&2
         echo "     sudo systemctl stop openclaw" >&2
+        echo "     cd /home/openclaw" >&2
         echo "     sudo -u openclaw -H env HOME=/home/openclaw OPENCLAW_SERVICE_REPAIR_POLICY=external \\" >&2
         echo "       openclaw doctor --fix --yes --non-interactive" >&2
         echo "     sudo systemctl start openclaw" >&2
@@ -282,6 +301,28 @@ if npm install -g openclaw@latest; then
             echo "   Repair with: sudo /opt/ensure-openclaw-ready.sh" >&2
         fi
     fi
+
+    # Newer OpenClaw defaults to openclaw-sandbox:trixie-slim and fails turns
+    # hard if that tag is missing (will not reuse bookworm-slim). With
+    # sandbox.mode=all this is required before restarting the gateway.
+    echo "Ensuring OpenClaw sandbox image is present..."
+    if [ ! -x /opt/build-openclaw-sandbox.sh ]; then
+        echo "❌ Error: missing executable /opt/build-openclaw-sandbox.sh." >&2
+        echo "   Gateway left stopped on openclaw@${INSTALLED_VERSION}." >&2
+        echo "   Refresh build-openclaw-sandbox.sh + openclaw-sandbox/Dockerfile together," >&2
+        echo "   then: sudo /opt/build-openclaw-sandbox.sh && sudo systemctl start openclaw" >&2
+        exit 1
+    fi
+    if ! /opt/build-openclaw-sandbox.sh; then
+        echo "❌ Error: sandbox image build failed after installing openclaw@${INSTALLED_VERSION}." >&2
+        echo "   Agents cannot run with sandbox.mode=all without openclaw-sandbox:trixie-slim." >&2
+        echo "   Gateway left stopped. Repair:" >&2
+        echo "     # Keep Dockerfile + build script in sync (trixie-slim, not bookworm)." >&2
+        echo "     sudo /opt/build-openclaw-sandbox.sh" >&2
+        echo "     sudo systemctl start openclaw" >&2
+        exit 1
+    fi
+    echo "Sandbox image ready."
 
     echo "Starting OpenClaw..."
     if systemctl start openclaw; then
