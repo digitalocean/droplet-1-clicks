@@ -69,22 +69,6 @@ You can serve static files from `/var/www/html` using [SFTP](https://www.digital
 - Apache config: `/etc/apache2/`
 - Certbot / renewal log: see MOTD (`/opt/certbot-venv/bin/certbot`, `/var/log/phpmyadmin-certbot.log`)
 
-## Existing Droplet Remediation (Apache Ownership)
-
-Older phpMyAdmin 1-Click images may have left `/etc/apache2` and `/var/log/apache2` owned by `www-data`, which can allow PHP code execution to escalate to root. On an existing Droplet, restore package defaults:
-
-```bash
-sudo chown -R root:root /etc/apache2
-sudo chown -R root:adm /var/log/apache2
-```
-
-Verify with:
-
-```bash
-stat -c '%U' /etc/apache2/envvars
-# expected: root
-```
-
 ## Additional Resources
 
 - [phpMyAdmin 1-Click Quickstart](https://do.co/30ZWR9H)
