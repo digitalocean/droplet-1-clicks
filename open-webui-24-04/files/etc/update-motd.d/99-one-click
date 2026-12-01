@@ -32,11 +32,32 @@ To check the container status:
 
   docker ps --filter name=open-webui
 
-To update Open WebUI to a newer release (replace VERSION with the target release tag):
+To update Open WebUI to a newer release (pass the version without a leading v):
 
-  docker pull ghcr.io/open-webui/open-webui:VERSION
+  /opt/update-open-webui.sh VERSION
+
+If you prefer to recreate manually, always pass --env-file so the per-droplet
+WEBUI_SECRET_KEY is preserved. Image pin lives in /opt/open-webui.image:
+
+  docker pull ghcr.io/open-webui/open-webui:vVERSION
+  printf '%s\\n' 'ghcr.io/open-webui/open-webui:vVERSION' > /opt/open-webui.image
   docker stop open-webui && docker rm open-webui
-  docker run -d -p 3000:8080 --add-host=host.docker.internal:host-gateway -v open-webui:/app/backend/data -e DATABASE_POOL_SIZE=8 -e DATABASE_SQLITE_PRAGMA_CACHE_SIZE=-2000 -e DATABASE_SQLITE_PRAGMA_MMAP_SIZE=0 --name open-webui --restart always ghcr.io/open-webui/open-webui:VERSION
+  docker run -d -p 3000:8080 --add-host=host.docker.internal:host-gateway \\
+    -v open-webui:/app/backend/data --env-file /opt/open-webui.env \\
+    --name open-webui --restart always ghcr.io/open-webui/open-webui:vVERSION
+
+Security: rotate the session signing key (signs out all users). Required on
+droplets created from images published before the MP-9246 fix, or anytime the
+key may have been exposed. Restart alone is not enough; recreate the container:
+
+  umask 077
+  if grep -q '^WEBUI_SECRET_KEY=' /opt/open-webui.env 2>/dev/null; then
+    sed -i '/^WEBUI_SECRET_KEY=/d' /opt/open-webui.env
+  fi
+  printf 'WEBUI_SECRET_KEY=%s\\n' "\$(openssl rand -hex 32)" >> /opt/open-webui.env
+  chmod 600 /opt/open-webui.env
+  docker stop open-webui && docker rm open-webui
+  /opt/start-open-webui.sh
 
 ********************************************************************************
 To delete this message of the day: rm -rf $(readlink -f ${0})
