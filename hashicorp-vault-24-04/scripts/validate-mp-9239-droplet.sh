@@ -158,11 +158,10 @@ else
   # Localhost HTTPS init path used by first-login should work.
   export VAULT_ADDR="https://127.0.0.1:8200"
   export VAULT_SKIP_VERIFY=1
-  if vault status -format=json >/tmp/mp9239-status.json 2>/tmp/mp9239-status.err; then
-    :
-  fi
-  rc=$?
+  # Capture Vault's exit code directly (do not wrap in `if`; that would clobber rc).
   # vault status: 0 unsealed, 2 sealed — both mean API is up
+  vault status -format=json >/tmp/mp9239-status.json 2>/tmp/mp9239-status.err
+  rc=$?
   if [ "$rc" -eq 0 ] || [ "$rc" -eq 2 ]; then
     pass "local vault status over HTTPS works (exit=${rc})"
   else
