@@ -104,6 +104,22 @@ Your Droplet is not automatically added to the Managed Database's trusted source
 - Apache config: `/etc/apache2/`
 - Certbot is preinstalled for HTTPS setup
 
+## Existing Droplet Remediation (Apache Ownership)
+
+Older LAMP 1-Click images may have left `/etc/apache2` and `/var/log/apache2` owned by `www-data`, which can allow PHP code execution to escalate to root. On an existing Droplet, restore package defaults:
+
+```bash
+sudo chown -R root:root /etc/apache2
+sudo chown -R root:adm /var/log/apache2
+```
+
+Verify with:
+
+```bash
+stat -c '%U' /etc/apache2/envvars
+# expected: root
+```
+
 ## Additional Resources
 
 - [LAMP 1-Click Quickstart](https://do.co/3gY97ha)
