@@ -4,13 +4,15 @@
 
 myip=$(hostname -I | awk '{print$1}')
 RAM_AVAILABLE=$(awk '/MemTotal/ {print $2}' /proc/meminfo)
-RAM_FOR_MINECRAFT=$((RAM_AVAILABLE/1365))
+# Must match 001_onboot: heap MB = MemTotal_kB / 2048 (50% of RAM).
+RAM_FOR_MINECRAFT=$((RAM_AVAILABLE / 2048))
 
 cat <<EOF
 ********************************************************************************
 
 Welcome to DigitalOcean's 1-Click PaperMC Droplet.
 
+* Required Droplet size: s-2vcpu-4gb (4 GB RAM / 2 vCPU) or larger
 
 * You can SSH to this Droplet in a terminal as root: ssh root@$myip
 
@@ -21,6 +23,18 @@ Welcome to DigitalOcean's 1-Click PaperMC Droplet.
 * Minecraft service will save world data in case Minecraft service stops or the Droplet is powered off
 
 * NOTE: First launch will start world generation which can take up to 5 minutes depending on the size of this droplet!
+EOF
+
+if [ -f /opt/minecraft/.oneclick-skip-reason ]; then
+  cat <<EOF
+
+* WARNING: This Droplet is under 3 GiB RAM (need s-2vcpu-4gb). Minecraft was not started.
+  Resize to at least s-2vcpu-4gb, then:
+  systemctl enable --now minecraft@${RAM_FOR_MINECRAFT}
+EOF
+fi
+
+cat <<EOF
 
 ********************************************************************************
 

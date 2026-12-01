@@ -1,14 +1,31 @@
 #!/bin/bash
+set -euo pipefail
 
 RAM_AVAILABLE=$(awk '/MemTotal/ {print $2}' /proc/meminfo)
-RAM_FOR_MINECRAFT=$((RAM_AVAILABLE/1365))
+# Heap = half of MemTotal (MB), same idea as Kafka 1-Click — leave OS/headroom so Paper cannot OOM-lock the box.
+RAM_FOR_MINECRAFT=$((RAM_AVAILABLE / 2048))
 
-systemctl enable minecraft@${RAM_FOR_MINECRAFT}
-systemctl start minecraft@${RAM_FOR_MINECRAFT}
-
-# Remove the ssh force logout command
+# Unlock SSH before starting Minecraft so OOM cannot leave root locked out.
 sed -e '/Match User root/d' \
     -e '/.*ForceCommand.*droplet.*/d' \
     -i /etc/ssh/sshd_config
 
 systemctl restart ssh
+
+# Marketplace / Packer minimum is s-2vcpu-4gb. Real 4GB Droplets report ~3.5–3.9 GiB MemTotal;
+# 3 GiB floor blocks 1GB and 2GB plans while allowing normal 4GB creates.
+# (Vendor Portal minMemory=4096 is still required to hide small sizes in create-flow.)
+MIN_MEM_KB=$((3 * 1024 * 1024))
+if [ "${RAM_AVAILABLE}" -lt "${MIN_MEM_KB}" ]; then
+  msg="PaperMC 1-Click: MemTotal=${RAM_AVAILABLE} kB is below 3 GiB (need s-2vcpu-4gb / 4 GB). Not starting minecraft@*."
+  echo "${msg}" >&2
+  logger -t paper-minecraft "${msg}"
+  printf '%s\n' "INSUFFICIENT_RAM:${RAM_AVAILABLE}" > /opt/minecraft/.oneclick-skip-reason
+  chown minecraft:minecraft /opt/minecraft/.oneclick-skip-reason 2>/dev/null || true
+  exit 0
+fi
+
+rm -f /opt/minecraft/.oneclick-skip-reason
+
+systemctl enable "minecraft@${RAM_FOR_MINECRAFT}"
+systemctl start "minecraft@${RAM_FOR_MINECRAFT}"
