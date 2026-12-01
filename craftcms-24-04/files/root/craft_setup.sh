@@ -177,7 +177,8 @@ while true; do
   fi
 done
 
-site_url="https://${server_ip}"
+# Install on HTTP first; switch PRIMARY_SITE_URL to HTTPS only after cert OK.
+site_url="http://${server_ip}"
 
 # Keep Craft site URL in sync via env (Craft 5 pattern)
 if grep -q '^PRIMARY_SITE_URL=' /var/www/craft/.env 2>/dev/null; then
@@ -207,8 +208,68 @@ systemctl enable caddy
 systemctl restart caddy
 
 https_ok=0
-if wait_for_https "${site_url}/"; then
+if wait_for_https "https://${server_ip}/"; then
   https_ok=1
+  site_url="https://${server_ip}"
+  if grep -q '^PRIMARY_SITE_URL=' /var/www/craft/.env 2>/dev/null; then
+    sed -i "s|^PRIMARY_SITE_URL=.*|PRIMARY_SITE_URL=\"${site_url}\"|" /var/www/craft/.env
+  else
+    echo "PRIMARY_SITE_URL=\"${site_url}\"" >> /var/www/craft/.env
+  fi
+else
+  # Serve over HTTP without redirecting to broken HTTPS; keep HTTPS block for ACME retry.
+  cat > /etc/caddy/Caddyfile <<EOF
+{
+    email ${email}
+}
+
+http://${server_ip} {
+    root * /var/www/craft/web
+    php_fastcgi unix//run/php/php8.3-fpm.sock
+    file_server
+    encode gzip
+    try_files {path} {path}/ /index.php?{query}
+    @blocked {
+        path */.env
+        path */.git/*
+        path */composer.json
+        path */composer.lock
+        path */config/*
+        path */storage/*
+        path */vendor/*
+    }
+    respond @blocked 403
+    header X-DO-MARKETPLACE "craftcms"
+}
+
+https://${server_ip} {
+    tls {
+        issuer acme {
+            dir https://acme-v02.api.letsencrypt.org/directory
+            profile shortlived
+        }
+    }
+    root * /var/www/craft/web
+    php_fastcgi unix//run/php/php8.3-fpm.sock
+    file_server
+    encode gzip
+    try_files {path} {path}/ /index.php?{query}
+    @blocked {
+        path */.env
+        path */.git/*
+        path */composer.json
+        path */composer.lock
+        path */config/*
+        path */storage/*
+        path */vendor/*
+    }
+    respond @blocked 403
+    header X-DO-MARKETPLACE "craftcms"
+}
+EOF
+  sed -i '/email $/d' /etc/caddy/Caddyfile
+  systemctl reload caddy 2>/dev/null || systemctl restart caddy 2>/dev/null || true
+  echo "Fell back to HTTP (no HTTPS redirect) until a trusted certificate is issued."
 fi
 
 sudo -u www-data php craft clear-caches/all --interactive=0 >/dev/null 2>&1 || true
@@ -235,6 +296,7 @@ echo "  Manage services:     /opt/restart-craft.sh"
 echo "  Status:              /opt/status-craft.sh"
 echo "  If HTTPS fails:      journalctl -u caddy -n 50 --no-pager"
 if [ "$https_ok" -ne 1 ]; then
+  echo "  Site URL left on HTTP (no HTTPS redirect) until TLS works."
   echo "  Retry TLS:          fix email in /etc/caddy/Caddyfile, then systemctl restart caddy"
 fi
 echo ""

@@ -346,13 +346,73 @@ if wait_for_https "https://$server_ip/"; then
 fi
 echo ""
 
+# If ACME failed, stop redirecting HTTP→HTTPS so the site stays usable on HTTP
+# while Caddy may still retry TLS in the background.
+if [ "$https_ok" -ne 1 ]; then
+  cat > /etc/caddy/Caddyfile <<EOF
+# Global options
+{
+    email $email
+}
+
+# HTTP site (no redirect — HTTPS cert not confirmed yet)
+http://$server_ip {
+    root * /var/www/html
+    php_fastcgi unix//run/php/php8.3-fpm.sock
+    file_server
+    encode gzip
+    try_files {path} {path}/ /index.php?{query}
+    @blocked {
+        path */xmlrpc.php
+        path */.git/*
+        path */wp-config.php
+    }
+    respond @blocked 403
+    @upload_php path_regexp upload_php (?i)/(uploads|media|files|cache)/.*\.(php|php[0-9]+|phtml|phar|phps|pht)$
+    respond @upload_php 403
+}
+
+# Keep HTTPS block so ACME can still obtain a cert after email/DNS is fixed
+https://$server_ip {
+    tls {
+        issuer acme {
+            dir https://acme-v02.api.letsencrypt.org/directory
+            profile shortlived
+        }
+    }
+    root * /var/www/html
+    php_fastcgi unix//run/php/php8.3-fpm.sock
+    file_server
+    encode gzip
+    try_files {path} {path}/ /index.php?{query}
+    @blocked {
+        path */xmlrpc.php
+        path */.git/*
+        path */wp-config.php
+    }
+    respond @blocked 403
+    @upload_php path_regexp upload_php (?i)/(uploads|media|files|cache)/.*\.(php|php[0-9]+|phtml|phar|phps|pht)$
+    respond @upload_php 403
+}
+EOF
+  systemctl reload caddy 2>/dev/null || systemctl restart caddy 2>/dev/null || true
+  echo "Fell back to HTTP (no HTTPS redirect) until a trusted certificate is issued."
+  echo ""
+fi
+
 echo "Step 6: Installing security plugins..."
 echo "----------------------------------------"
 sleep 3
 
-# Update WordPress URLs to use HTTPS
-wp --allow-root --path="/var/www/html" option update home "https://$server_ip" 2>/dev/null
-wp --allow-root --path="/var/www/html" option update siteurl "https://$server_ip" 2>/dev/null
+# Only switch WordPress to HTTPS after a trusted cert is confirmed.
+# Leaving http:// avoids a broken https:// siteurl when ACME fails.
+if [ "$https_ok" -eq 1 ]; then
+  wp --allow-root --path="/var/www/html" option update home "https://$server_ip" 2>/dev/null
+  wp --allow-root --path="/var/www/html" option update siteurl "https://$server_ip" 2>/dev/null
+  site_url="https://$server_ip"
+else
+  site_url="http://$server_ip"
+fi
 
 wp plugin install wp-fail2ban --allow-root --path="/var/www/html" 2>/dev/null
 wp plugin activate wp-fail2ban --allow-root --path="/var/www/html" 2>/dev/null
@@ -373,7 +433,7 @@ echo "================================================================"
 echo ""
 echo "Your WordPress site is now accessible at:"
 echo ""
-echo "    👉  https://$server_ip"
+echo "    👉  $site_url"
 echo ""
 echo "Admin login:"
 echo "    Username: $username"
@@ -386,8 +446,9 @@ echo ""
 if [ "$https_ok" -eq 1 ]; then
   echo "• SSL: Short-lived certificates (auto-renew every ~6 days)"
 else
-  echo "• SSL: Trusted certificate not confirmed yet — see WARNING above before sharing the URL"
+  echo "• SSL: Trusted certificate not confirmed yet — using HTTP (no HTTPS redirect)"
   echo "• Retry: fix email in /etc/caddy/Caddyfile, then systemctl restart caddy"
+  echo "• After HTTPS works: wp option update home https://$server_ip && wp option update siteurl https://$server_ip"
 fi
 echo "• Web server: Caddy (automatic HTTPS)"
 echo "• Add custom domain: /root/wp_setup_domain.sh"

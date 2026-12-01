@@ -1,9 +1,10 @@
 #!/bin/bash
 #
-# WordPress domain configuration script
+# WordPress domain / IP configuration script
 #
-# This script will configure Caddy with a custom domain
-# and obtain a standard Let's Encrypt SSL certificate
+# Configures Caddy for a DNS hostname (standard Let's Encrypt) or a bare
+# Droplet IP (short-lived Let's Encrypt profile). App URLs are updated only
+# after HTTPS is confirmed.
 
 set -euo pipefail
 
@@ -11,10 +12,10 @@ echo "================================================================"
 echo "WordPress Domain Setup"
 echo "================================================================"
 echo ""
-echo "This script will configure your WordPress site with a custom domain"
-echo "and obtain a Let's Encrypt SSL certificate."
+echo "Configure this site with a DNS hostname or this Droplet's IP and"
+echo "obtain a Let's Encrypt certificate (standard for hostnames, short-lived for IPs)."
 echo ""
-echo "⚠️  IMPORTANT: Your domain must already be pointed to this server's IP"
+echo "⚠️  IMPORTANT: For a hostname, the DNS A/AAAA record must already point here."
 echo ""
 
 # Get current IP
@@ -54,11 +55,43 @@ validate_le_email() {
 }
 
 is_ipv4() {
-  printf '%s' "$1" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$'
+  local ip="$1"
+  local o1 o2 o3 o4 extra n
+
+  [[ "$ip" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || return 1
+  IFS=. read -r o1 o2 o3 o4 extra <<< "$ip"
+  [[ -z "${extra:-}" ]] || return 1
+  for n in "$o1" "$o2" "$o3" "$o4"; do
+    [[ "$n" =~ ^[0-9]+$ ]] || return 1
+    ((10#$n <= 255)) || return 1
+  done
+  return 0
 }
 
 is_ipv6() {
-  printf '%s' "$1" | grep -Eq ':' && printf '%s' "$1" | grep -Eq '^[0-9A-Fa-f:]+$'
+  local ip="$1"
+  local part
+  local count=0
+  local IFS=':'
+  local -a parts
+
+  [[ -n "$ip" && "$ip" == *:* && "$ip" =~ ^[0-9A-Fa-f:]+$ ]] || return 1
+  # At most one "::" compression
+  if [[ "$ip" == *::* ]]; then
+    [[ "${ip#*::}" != *::* ]] || return 1
+  fi
+  read -r -a parts <<< "$ip"
+  for part in "${parts[@]}"; do
+    [[ -z "$part" ]] && continue
+    [[ "$part" =~ ^[0-9A-Fa-f]{1,4}$ ]] || return 1
+    count=$((count + 1))
+  done
+  if [[ "$ip" == *::* ]]; then
+    ((count <= 7)) || return 1
+  else
+    ((count == 8)) || return 1
+  fi
+  return 0
 }
 
 # Host form for URLs / curl (IPv6 needs brackets).
@@ -78,8 +111,20 @@ validate_domain() {
     echo "Domain cannot be empty."
     return 1
   fi
-  if is_ipv4 "$candidate" || is_ipv6 "$candidate"; then
-    return 0
+  # Numeric dotted names must be valid IPv4 (reject 999.999.999.999 / 1.2.3 as hostnames).
+  if [[ "$candidate" =~ ^[0-9.]+$ ]]; then
+    if is_ipv4 "$candidate"; then
+      return 0
+    fi
+    echo "Invalid IPv4 address: ${candidate}"
+    return 1
+  fi
+  if [[ "$candidate" == *:* ]]; then
+    if is_ipv6 "$candidate"; then
+      return 0
+    fi
+    echo "Invalid IPv6 address: ${candidate}"
+    return 1
   fi
   if ! printf '%s' "$candidate" | grep -Eq '^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$'; then
     echo "Invalid domain. Use a hostname like blog.example.com or an IP address."
@@ -128,7 +173,7 @@ wait_for_https() {
 
 # Prompt for domain
 while true; do
-  read -p "Enter your domain name (e.g., blog.example.com or this Droplet's IP): " domain
+  read -p "Enter your domain name (e.g., blog.example.com or example.com): " domain
   if validate_domain "$domain"; then
     break
   fi
