@@ -462,9 +462,23 @@ for f in /etc/prosody/conf.avail/*.cfg.lua; do
 	sed -i "s/authentication = \".*\"/authentication=\"internal_hashed\"/g" $f;
 done
 
+# MP-9244: rotate TURN/XMPP secrets and register focus/jvb under auth.<domain>.
+# Migration alone would leave shared build credentials usable on the new vhost.
+if [ ! -x /var/lib/digitalocean/jitsi-rotate-instance-secrets.sh ]; then
+    echo "ERROR: missing /var/lib/digitalocean/jitsi-rotate-instance-secrets.sh" >&2
+    exit 1
+fi
+# Skip nginx self-signed regen after Let's Encrypt; still rotate Prosody/TURN/XMPP.
+# Prosody certs are regenerated inside the helper.
+/var/lib/digitalocean/jitsi-rotate-instance-secrets.sh \
+    --old-host "$BUILD_HOSTNAME" \
+    --skip-nginx-certs \
+    "$JITSI_HOSTNAME"
+
 systemctl restart prosody
 systemctl restart jicofo
 systemctl restart jitsi-videobridge2
+systemctl restart coturn >/dev/null 2>&1 || true
 restart_nginx_safe
 
 if ! curl -kfsS -H "Host: ${JITSI_HOSTNAME}" "https://127.0.0.1/" >/dev/null 2>&1; then
