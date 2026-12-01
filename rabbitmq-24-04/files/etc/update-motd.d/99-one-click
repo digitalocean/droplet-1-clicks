@@ -25,7 +25,7 @@ In a web browser, you can view:
     Username: admin
     Password: $admin_rabbitmq_pass
 
-The admin password is saved in /root/.digitalocean_password
+The default guest user is removed. The admin password is saved in /root/.digitalocean_password
 
 For help and more information, visit https://marketplace.digitalocean.com/apps/rabbitmq
 

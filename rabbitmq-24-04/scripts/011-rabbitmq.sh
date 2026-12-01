@@ -56,3 +56,10 @@ echo "Installed rabbitmq-server ${installed}"
 
 ## Enable management UI plugin
 sudo rabbitmq-plugins enable rabbitmq_management
+
+## Drop bake-time Erlang cookie and node database so each droplet generates a
+## unique cookie on first boot (MP-9242 / VULN-6173). Plugin enablement in
+## /etc/rabbitmq/enabled_plugins is preserved.
+systemctl stop rabbitmq-server
+rm -f /var/lib/rabbitmq/.erlang.cookie /root/.erlang.cookie
+rm -rf /var/lib/rabbitmq/mnesia/*
