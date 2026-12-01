@@ -4,6 +4,10 @@ set -euo pipefail
 
 export DEBIAN_FRONTEND=noninteractive
 
+# HashiCorp Security release-signing key fingerprint (https://www.hashicorp.com/trust/security)
+HASHICORP_PGP_FPR="C874011F0AB405110D02105534365D9472D7468F"
+HASHICORP_PGP_KEY="/var/lib/digitalocean/hashicorp-pgp-key.asc"
+
 resolve_latest_vault_version() {
     curl -fsS https://api.releases.hashicorp.com/v1/releases/vault/latest | \
         python3 -c "import sys, json; print(json.load(sys.stdin)['version'])"
@@ -21,9 +25,34 @@ else
     VAULT_VERSION="$VAULT_REQUESTED_VERSION"
 fi
 
-wget "https://releases.hashicorp.com/vault/${VAULT_VERSION}/vault_${VAULT_VERSION}_linux_amd64.zip"
-unzip "vault_${VAULT_VERSION}_linux_amd64.zip"
+VAULT_ZIP="vault_${VAULT_VERSION}_linux_amd64.zip"
+VAULT_SUMS="vault_${VAULT_VERSION}_SHA256SUMS"
+VAULT_SUMS_SIG="${VAULT_SUMS}.sig"
+wget "https://releases.hashicorp.com/vault/${VAULT_VERSION}/${VAULT_ZIP}"
+wget "https://releases.hashicorp.com/vault/${VAULT_VERSION}/${VAULT_SUMS}"
+wget "https://releases.hashicorp.com/vault/${VAULT_VERSION}/${VAULT_SUMS_SIG}"
+
+GNUPGHOME="$(mktemp -d)"
+export GNUPGHOME
+chmod 700 "${GNUPGHOME}"
+if [ ! -f "${HASHICORP_PGP_KEY}" ]; then
+    echo "Missing vendored HashiCorp PGP key at ${HASHICORP_PGP_KEY}" >&2
+    exit 1
+fi
+gpg --import "${HASHICORP_PGP_KEY}"
+IMPORTED_FPR="$(gpg --with-colons --fingerprint | awk -F: '/^fpr:/ {print $10; exit}')"
+if [ "${IMPORTED_FPR}" != "${HASHICORP_PGP_FPR}" ]; then
+    echo "HashiCorp PGP fingerprint mismatch: got ${IMPORTED_FPR}, expected ${HASHICORP_PGP_FPR}" >&2
+    exit 1
+fi
+gpg --verify "${VAULT_SUMS_SIG}" "${VAULT_SUMS}"
+grep " ${VAULT_ZIP}\$" "${VAULT_SUMS}" | sha256sum -c -
+rm -rf "${GNUPGHOME}"
+unset GNUPGHOME
+
+unzip "${VAULT_ZIP}"
 mv vault /usr/bin
+rm -f "${VAULT_ZIP}" "${VAULT_SUMS}" "${VAULT_SUMS_SIG}"
 mkdir -p /vault/data
 groupadd vault
 useradd --system --shell /usr/sbin/nologin --home /vault -g vault vault
@@ -33,57 +62,21 @@ swapoff -a
 systemctl disable apport.service
 echo "root            hard    core            0" >> /etc/security/limits.conf
 
+chmod 755 /var/lib/digitalocean/vault-marketplace-init.sh
+
+# Retry path if first-boot onboot init failed; removed after successful init.
 cat >> /root/.bashrc <<'EOM'
-# generate token and keys (one-shot; removed from .bashrc only after success)
-echo "HashiCorp Vault is being initialized"
-umask 077
-export VAULT_ADDR="https://127.0.0.1:8200"
-export VAULT_SKIP_VERIFY=1
-
-vault_is_initialized() {
-    vault status -format=json 2>/dev/null | python3 -c 'import sys, json; raise SystemExit(0 if json.load(sys.stdin).get("initialized") else 1)'
-}
-
-# Wait until the local HTTPS API responds (sealed/uninitialized => exit 2).
-wait_for_vault_api() {
-    local i rc
-    for i in $(seq 1 30); do
-        vault status -format=json >/dev/null 2>&1
-        rc=$?
-        if [ "$rc" -eq 0 ] || [ "$rc" -eq 2 ]; then
-            return 0
-        fi
-        sleep 2
-    done
-    return 1
-}
-
-if ! wait_for_vault_api; then
-    echo "HashiCorp Vault API is not reachable on ${VAULT_ADDR}; port 8200 was not opened." >&2
-    echo "Fix Vault, then log in again as root to retry initialization." >&2
-else
-    if vault_is_initialized; then
-        echo "HashiCorp Vault is already initialized"
-    elif vault operator init > /root/vault-init.txt; then
-        echo "HashiCorp Vault operator init completed"
-    else
-        rm -f /root/vault-init.txt
-        echo "HashiCorp Vault initialization failed; port 8200 was not opened." >&2
-        echo "Fix Vault, then log in again as root to retry initialization." >&2
+# Retry Vault marketplace init if first boot did not complete it.
+if [ -x /var/lib/digitalocean/vault-marketplace-init.sh ] \
+    && [ ! -f /var/lib/digitalocean/vault-initialized ]; then
+    if ! /var/lib/digitalocean/vault-marketplace-init.sh; then
+        echo "HashiCorp Vault marketplace init retry failed; check journalctl -u vault and re-run /var/lib/digitalocean/vault-marketplace-init.sh" >&2
     fi
-
-    if vault_is_initialized; then
-        ufw allow 8200
-        ufw --force enable
-        cp -f /etc/skel/.bashrc /root/.bashrc
-        echo "HashiCorp Vault is successfully initialized"
-        if [ -f /root/vault-init.txt ]; then
-            echo "Unseal keys and root token are in /root/vault-init.txt (mode 600)."
-            echo "Copy them off this Droplet and store them securely."
-        fi
-    else
-        echo "HashiCorp Vault is not initialized; port 8200 was not opened." >&2
-    fi
+fi
+if [ -f /root/vault-init.txt ] && [ -f /var/lib/digitalocean/vault-initialized ]; then
+    echo "HashiCorp Vault unseal keys/root token: /root/vault-init.txt (mode 600)."
+    echo "Copy them off this Droplet and store them securely."
+    cp -f /etc/skel/.bashrc /root/.bashrc
 fi
 EOM
 

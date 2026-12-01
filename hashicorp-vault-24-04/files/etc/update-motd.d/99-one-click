@@ -10,14 +10,16 @@ cat <<EOF
 Welcome to DigitalOcean's 1-Click HashiCorp Vault Droplet.
 To keep this Droplet secure, the UFW firewall is enabled.
 All ports are BLOCKED except 22 (SSH). Port 8200 is opened only
-after Vault is successfully initialized on first root login.
+after Vault is successfully initialized on first boot.
 
-Vault listens with HTTPS on https://${myip}:8200 (self-signed
-certificate until you install your own via Certbot).
+After initialization, Vault serves HTTPS on https://${myip}:8200
+using /etc/vault/tls/vault.crt and vault.key (self-signed until
+you replace those files and restart Vault; Certbot alone does
+not update the Vault listener).
 
-After first successful root login, unseal key shares and the
-root token are written to /root/vault-init.txt (mode 600).
-Copy them off this Droplet and store them securely.
+Unseal key shares and the root token are written to
+/root/vault-init.txt (mode 600). Copy them off this Droplet and
+store them securely.
 
 ********************************************************************************
 To delete this message of the day: rm -rf $(readlink -f ${0})

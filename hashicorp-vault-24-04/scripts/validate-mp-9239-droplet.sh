@@ -1,6 +1,6 @@
 #!/bin/bash
 # MP-9239 live-droplet validation
-# Run as root AFTER first successful root login (Vault init completed).
+# Run as root AFTER first-boot init completed (Vault initialized).
 # Usage:
 #   curl -fsSL <raw-url> | bash
 #   # or:
@@ -45,6 +45,8 @@ OLD_TOKENS="/.digitalocean_vault_tokens.txt"
 CERT="/etc/vault/tls/vault.crt"
 KEY="/etc/vault/tls/vault.key"
 CONFIG="/etc/vault/config.hcl"
+STAMP="/var/lib/digitalocean/vault-initialized"
+SSHD_CONFIG="/etc/ssh/sshd_config"
 
 need_root
 
@@ -62,7 +64,7 @@ else
 fi
 
 if [ ! -f "$VAULT_INIT" ]; then
-  fail "$VAULT_INIT missing (init may not have run yet — log in as root once first)"
+  fail "$VAULT_INIT missing (first-boot init may not have completed)"
 else
   mode="$(file_mode "$VAULT_INIT")"
   owner="$(stat -c '%U' "$VAULT_INIT" 2>/dev/null || stat -f '%Su' "$VAULT_INIT")"
@@ -84,6 +86,20 @@ else
   else
     warn "$VAULT_INIT present but does not look like vault operator init output"
   fi
+fi
+
+if [ -f "$STAMP" ]; then
+  pass "init stamp present: $STAMP"
+else
+  fail "missing init stamp $STAMP (marketplace finalize did not complete)"
+fi
+
+echo
+echo "-- SSH ForceCommand --"
+if grep -Eq 'ForceCommand.*droplet' "$SSHD_CONFIG" 2>/dev/null; then
+  fail "Marketplace SSH ForceCommand still present in $SSHD_CONFIG"
+else
+  pass "Marketplace SSH ForceCommand is cleared"
 fi
 
 # --- 2. TLS enabled (no plain HTTP listener config) ---
@@ -112,7 +128,7 @@ fi
 if [ -f "$CERT" ] && [ -f "$KEY" ]; then
   pass "TLS cert/key exist: $CERT $KEY"
   key_mode="$(file_mode "$KEY")"
-  if [ "$key_mode" = "600" ] || [ "$key_mode" = "640" ]; then
+  if [ "$key_mode" = "600" ]; then
     pass "TLS key mode=${key_mode}"
   else
     fail "TLS key mode=${key_mode} (expected 600)"
@@ -172,7 +188,7 @@ else
   if python3 -c 'import json,sys; d=json.load(open("/tmp/mp9239-status.json")); sys.exit(0 if d.get("initialized") else 1)' 2>/dev/null; then
     pass "Vault reports initialized=true"
   else
-    fail "Vault is not initialized (first root login / init may not have completed)"
+    fail "Vault is not initialized (first-boot init may not have completed)"
   fi
 fi
 

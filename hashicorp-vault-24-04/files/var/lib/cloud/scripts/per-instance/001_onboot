@@ -2,11 +2,21 @@
 
 set -euo pipefail
 
+unlock_ssh() {
+    # Always clear the marketplace ForceCommand so a later failure cannot brick SSH.
+    sed -e '/Match User root/d' \
+        -e '/.*ForceCommand.*droplet.*/d' \
+        -i /etc/ssh/sshd_config || true
+    systemctl restart ssh || true
+}
+trap unlock_ssh EXIT
+
 PUBLIC_IP="$(hostname -I | awk '{print $1}')"
 TLS_DIR="/etc/vault/tls"
 CERT_FILE="${TLS_DIR}/vault.crt"
 KEY_FILE="${TLS_DIR}/vault.key"
 CONFIG_FILE="/etc/vault/config.hcl"
+INIT_SCRIPT="/var/lib/digitalocean/vault-marketplace-init.sh"
 
 if [ -z "${PUBLIC_IP}" ]; then
     echo "001_onboot: unable to determine droplet IPv4 address" >&2
@@ -33,11 +43,15 @@ sed -i "s|^api_addr[[:space:]]*=.*|api_addr        = \"https://${PUBLIC_IP}:8200
 
 systemctl daemon-reload
 systemctl enable vault.service
-systemctl start vault.service
 
-# Remove the ssh force logout command
-sed -e '/Match User root/d' \
-    -e '/.*ForceCommand.*droplet.*/d' \
-    -i /etc/ssh/sshd_config
+# Start + operator init in one root script so the uninitialized API is not left
+# listening between first boot and first login. Continue on failure so SSH unlocks.
+if [ -x "${INIT_SCRIPT}" ]; then
+    if ! "${INIT_SCRIPT}"; then
+        echo "001_onboot: ${INIT_SCRIPT} failed; root login can retry initialization" >&2
+    fi
+else
+    echo "001_onboot: missing ${INIT_SCRIPT}; Vault was not started/initialized" >&2
+fi
 
-systemctl restart ssh
+# SSH unlock runs via EXIT trap

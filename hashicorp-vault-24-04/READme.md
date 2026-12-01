@@ -2,13 +2,16 @@
 
 ## After HashiCorp Vault is installed
 
-On first root login, Vault is initialized and the unseal key shares plus root token are written to `/root/vault-init.txt` with mode `600` (`umask 077`). Copy those values off the Droplet and store them securely; do not leave them on disk long-term.
+On first boot, Vault is started and initialized as root. Unseal key shares plus the root token are written to `/root/vault-init.txt` with mode `600` (`umask 077`). Copy those values off the Droplet and store them securely; do not leave them on disk long-term.
 
-The UI and API are served over HTTPS at `https://IP:8200` using a per-droplet self-signed certificate generated on first boot. Your browser will warn about the certificate until you replace it.
+Vault serves HTTPS using a per-droplet self-signed certificate at:
 
-Marketplace team strongly recommends using your domain name and configuring Certbot (it is preinstalled) for a trusted certificate.
+* `/etc/vault/tls/vault.crt`
+* `/etc/vault/tls/vault.key`
 
-Port 8200 is opened in UFW only after `vault operator init` succeeds and Vault reports `initialized`.
+Public access to `https://IP:8200` is blocked by UFW until `vault operator init` succeeds. Your browser will warn about the certificate until you replace it. Certbot and nginx alone do **not** change Vault’s TLS listener. To use a trusted certificate, install one (Certbot is preinstalled), copy the full chain and private key over those paths (readable by the `vault` user), then run `systemctl restart vault`.
+
+Marketplace team strongly recommends using your domain name and a trusted certificate for production use.
 
 ## Useful links
 

@@ -18,25 +18,10 @@ resolve_file() {
   exit 1
 }
 
-resolve_init_source() {
-  local f
-  for f in \
-    "/root/.bashrc" \
-    "$VAULT_DIR/scripts/012-vault.sh" \
-    "$SCRIPT_DIR/012-vault.sh"
-  do
-    if [ -f "$f" ] && grep -q 'vault operator init' "$f"; then
-      printf '%s' "$f"
-      return 0
-    fi
-  done
-  echo "regression: missing Vault init source (tried /root/.bashrc and 012-vault.sh)" >&2
-  exit 1
-}
-
 # Guest (Packer) paths first; repo layout for local runs.
-# After 012-vault.sh, init wiring lives in /root/.bashrc on the image.
-INIT_SOURCE=$(resolve_init_source)
+INIT_SCRIPT=$(resolve_file \
+  "/var/lib/digitalocean/vault-marketplace-init.sh" \
+  "$VAULT_DIR/files/var/lib/digitalocean/vault-marketplace-init.sh")
 ONBOOT=$(resolve_file \
   "/var/lib/cloud/scripts/per-instance/001_onboot" \
   "$VAULT_DIR/files/var/lib/cloud/scripts/per-instance/001_onboot")
@@ -46,6 +31,9 @@ MOTD=$(resolve_file \
 CONFIG=$(resolve_file \
   "/etc/vault/config.hcl" \
   "$VAULT_DIR/files/etc/vault/config.hcl")
+PGP_KEY=$(resolve_file \
+  "/var/lib/digitalocean/hashicorp-pgp-key.asc" \
+  "$VAULT_DIR/files/var/lib/digitalocean/hashicorp-pgp-key.asc")
 
 README=""
 for candidate in "$VAULT_DIR/READme.md" "$VAULT_DIR/README.md"; do
@@ -55,36 +43,39 @@ for candidate in "$VAULT_DIR/READme.md" "$VAULT_DIR/README.md"; do
   fi
 done
 
-# When checking /root/.bashrc on a built image, only the Vault init block is in scope.
-init_slice() {
-  if grep -q 'vault operator init' "$INIT_SOURCE"; then
-    # Prefer the heredoc body from 012-vault.sh; otherwise take the live bashrc block.
-    if awk '/^cat >> \/root\/\.bashrc <<'\''EOM'\''$/,/^EOM$/' "$INIT_SOURCE" | grep -q 'vault operator init'; then
-      awk '/^cat >> \/root\/\.bashrc <<'\''EOM'\''$/,/^EOM$/' "$INIT_SOURCE"
-    else
-      awk '
-        /HashiCorp Vault is being initialized/ { keep=1 }
-        keep { print }
-        keep && /Copy them off this Droplet/ { exit }
-        keep && /not initialized; port 8200 was not opened/ { exit }
-      ' "$INIT_SOURCE"
-    fi
-  else
-    cat "$INIT_SOURCE"
-  fi
-}
-
 run_regression_checks() {
+  local install_script=""
   if [ -f "$VAULT_DIR/scripts/012-vault.sh" ]; then
-    if ! bash -n "$VAULT_DIR/scripts/012-vault.sh"; then
-      echo "regression: bash -n failed for $VAULT_DIR/scripts/012-vault.sh" >&2
-      return 1
-    fi
+    install_script="$VAULT_DIR/scripts/012-vault.sh"
   elif [ -f "$SCRIPT_DIR/012-vault.sh" ]; then
-    if ! bash -n "$SCRIPT_DIR/012-vault.sh"; then
-      echo "regression: bash -n failed for $SCRIPT_DIR/012-vault.sh" >&2
+    install_script="$SCRIPT_DIR/012-vault.sh"
+  fi
+  if [ -n "$install_script" ]; then
+    if ! bash -n "$install_script"; then
+      echo "regression: bash -n failed for $install_script" >&2
       return 1
     fi
+    if ! grep -q 'sha256sum -c' "$install_script"; then
+      echo "regression: 012-vault.sh must verify the Vault zip checksum" >&2
+      return 1
+    fi
+    if ! grep -q 'gpg --verify' "$install_script"; then
+      echo "regression: 012-vault.sh must gpg-verify the HashiCorp SHA256SUMS signature" >&2
+      return 1
+    fi
+    if ! grep -q 'C874011F0AB405110D02105534365D9472D7468F' "$install_script"; then
+      echo "regression: 012-vault.sh must pin the HashiCorp PGP fingerprint" >&2
+      return 1
+    fi
+    if ! grep -q 'hashicorp-pgp-key.asc' "$install_script"; then
+      echo "regression: 012-vault.sh must use the vendored HashiCorp PGP key" >&2
+      return 1
+    fi
+  fi
+
+  if ! bash -n "$INIT_SCRIPT"; then
+    echo "regression: bash -n failed for $INIT_SCRIPT" >&2
+    return 1
   fi
   if ! bash -n "$ONBOOT"; then
     echo "regression: bash -n failed for $ONBOOT" >&2
@@ -95,69 +86,118 @@ run_regression_checks() {
     return 1
   fi
 
-  local init_text
-  init_text=$(init_slice)
-
-  if printf '%s\n' "$init_text" | grep -q '/\.digitalocean_vault_tokens\.txt' \
-    || grep -q '/\.digitalocean_vault_tokens\.txt' "$ONBOOT" "$MOTD" "$CONFIG" \
+  if grep -q '/\.digitalocean_vault_tokens\.txt' "$INIT_SCRIPT" "$ONBOOT" "$MOTD" "$CONFIG" \
     || { [ -n "$README" ] && grep -q '/\.digitalocean_vault_tokens\.txt' "$README"; }; then
     echo "regression: must not reference /.digitalocean_vault_tokens.txt" >&2
     return 1
   fi
 
-  if ! printf '%s\n' "$init_text" | grep -q 'umask 077'; then
-    echo "regression: init block must set umask 077 before writing secrets" >&2
+  if ! grep -q 'umask 077' "$INIT_SCRIPT"; then
+    echo "regression: init script must set umask 077 before writing secrets" >&2
     return 1
   fi
-  if ! printf '%s\n' "$init_text" | grep -q '/root/vault-init\.txt'; then
-    echo "regression: init block must write secrets to /root/vault-init.txt" >&2
+  if ! grep -q '/root/vault-init\.txt' "$INIT_SCRIPT"; then
+    echo "regression: init script must write secrets to /root/vault-init.txt" >&2
     return 1
   fi
-  if ! printf '%s\n' "$init_text" | grep -q 'VAULT_ADDR="https://127.0.0.1:8200"'; then
+  if ! grep -q 'VAULT_ADDR="https://127.0.0.1:8200"' "$INIT_SCRIPT"; then
     echo "regression: init must use https://127.0.0.1:8200" >&2
     return 1
   fi
-  if ! printf '%s\n' "$init_text" | grep -q 'VAULT_SKIP_VERIFY=1'; then
+  if ! grep -q 'VAULT_SKIP_VERIFY=1' "$INIT_SCRIPT"; then
     echo "regression: init must set VAULT_SKIP_VERIFY=1 for self-signed TLS" >&2
     return 1
   fi
-  if ! printf '%s\n' "$init_text" | grep -q 'json.load(sys.stdin).get("initialized")'; then
+  if ! grep -q 'json.load(sys.stdin).get("initialized")' "$INIT_SCRIPT"; then
     echo "regression: ufw allow 8200 must be gated on vault initialized status" >&2
     return 1
   fi
-  if ! printf '%s\n' "$init_text" | grep -q 'wait_for_vault_api'; then
-    echo "regression: init block must wait for Vault API before operator init" >&2
+  if ! grep -q 'wait_for_vault_api' "$INIT_SCRIPT"; then
+    echo "regression: init script must wait for Vault API before operator init" >&2
     return 1
   fi
-  if ! printf '%s\n' "$init_text" | grep -q 'vault_is_initialized'; then
-    echo "regression: init block must check vault_is_initialized before opening ufw" >&2
+  if ! grep -q 'vault_is_initialized' "$INIT_SCRIPT"; then
+    echo "regression: init script must check vault_is_initialized before opening ufw" >&2
     return 1
   fi
-  if ! printf '%s\n' "$init_text" | grep -q 'ufw allow 8200'; then
+  # Sealed Vault returns status exit 2; must not use a pipefail-sensitive
+  # `vault status | python` one-liner or finalize is skipped after operator init.
+  if ! awk '
+    /vault_is_initialized\(\)/ { in_fn=1 }
+    in_fn && /^}/ { in_fn=0 }
+    in_fn && /rc=.*-ne 2|rc -ne 2|\$rc\" -ne 2/ { saw=1 }
+    in_fn && /-ne 2/ { saw=1 }
+    END { exit saw ? 0 : 1 }
+  ' "$INIT_SCRIPT"; then
+    echo "regression: vault_is_initialized must treat vault status exit 2 (sealed) as success" >&2
+    return 1
+  fi
+  if awk '
+    /vault_is_initialized\(\)/ { in_fn=1 }
+    in_fn && /^}/ { in_fn=0 }
+    in_fn && /vault status[^\n]*\|[^\n]*python/ { bad=1 }
+    END { exit bad ? 0 : 1 }
+  ' "$INIT_SCRIPT"; then
+    echo "regression: vault_is_initialized must not pipe vault status directly to python under pipefail" >&2
+    return 1
+  fi
+  if ! grep -q 'ufw allow 8200' "$INIT_SCRIPT"; then
     echo "regression: successful init path must open ufw allow 8200" >&2
     return 1
   fi
-  # ufw allow 8200 must only run after an initialized check succeeds.
-  if ! printf '%s\n' "$init_text" | awk '
-    /if vault_is_initialized; then/ { saw_check=1 }
-    saw_check && /ufw allow 8200/ { found=1 }
-    END { exit found ? 0 : 1 }
-  '; then
-    echo "regression: ufw allow 8200 must follow a vault_is_initialized success check" >&2
+  if ! grep -q 'ensure_ufw_8200' "$INIT_SCRIPT"; then
+    echo "regression: init script must define ensure_ufw_8200" >&2
     return 1
   fi
-  # rm of vault-init.txt is allowed only in the operator-init failure else branch.
-  if ! printf '%s\n' "$init_text" | awk '
-    /elif vault operator init/ { in_init_if=1; next }
-    in_init_if && /^[[:space:]]*else$/ { in_else=1; next }
-    in_init_if && /^[[:space:]]*fi$/ { in_init_if=0; in_else=0 }
-    /rm -f \/root\/vault-init\.txt/ {
-      if (!in_else) bad=1
-      saw_rm=1
-    }
-    END { exit (saw_rm && !bad) ? 0 : 1 }
-  '; then
-    echo "regression: rm /root/vault-init.txt must exist only in the operator-init failure else branch" >&2
+  if ! awk '
+    /ensure_ufw_8200\(\)/ { in_fn=1 }
+    in_fn && /^}/ { in_fn=0 }
+    in_fn && /ufw allow 8200/ { saw_allow=1 }
+    in_fn && /8200.*ALLOW/ { saw_verify=1 }
+    END { exit (saw_allow && saw_verify) ? 0 : 1 }
+  ' "$INIT_SCRIPT"; then
+    echo "regression: ensure_ufw_8200 must allow 8200 and verify ALLOW before returning" >&2
+    return 1
+  fi
+  if ! awk '
+    /finalize_initialized\(\)/ { in_fn=1 }
+    in_fn && /^}/ { in_fn=0 }
+    in_fn && /ensure_ufw_8200/ { saw_ensure=1 }
+    in_fn && saw_ensure && /touch "\$\{STAMP\}"/ { order_ok=1 }
+    /if vault_is_initialized; then/ { saw_check=1 }
+    saw_check && /finalize_initialized/ { found=1 }
+    END { exit (order_ok && found) ? 0 : 1 }
+  ' "$INIT_SCRIPT"; then
+    echo "regression: finalize must ensure UFW before touching stamp, after vault_is_initialized" >&2
+    return 1
+  fi
+  if grep -qE 'ufw allow 8200 \|\| true' "$INIT_SCRIPT"; then
+    echo "regression: ufw allow 8200 must not be ignored with || true" >&2
+    return 1
+  fi
+  if grep -q 'rm -f /root/vault-init\.txt' "$INIT_SCRIPT" \
+    || grep -q 'rm -f "${INIT_FILE}"' "$INIT_SCRIPT"; then
+    echo "regression: init script must not rm /root/vault-init.txt (concurrent runs can delete winner keys)" >&2
+    return 1
+  fi
+  if ! grep -q 'flock' "$INIT_SCRIPT"; then
+    echo "regression: init script must flock to serialize onboot/bashrc retries" >&2
+    return 1
+  fi
+  if ! grep -q 'finalize_initialized' "$INIT_SCRIPT"; then
+    echo "regression: init script must finalize UFW/stamp whenever Vault is initialized" >&2
+    return 1
+  fi
+  if ! awk '
+    /systemctl start vault/ { start=NR }
+    /vault operator init/ { init=NR }
+    END { exit (start && init && start < init) ? 0 : 1 }
+  ' "$INIT_SCRIPT"; then
+    echo "regression: init script must start vault before vault operator init" >&2
+    return 1
+  fi
+  if ! grep -q 'journalctl -u vault' "$INIT_SCRIPT"; then
+    echo "regression: init script must log journalctl on Vault failures" >&2
     return 1
   fi
 
@@ -194,12 +234,29 @@ run_regression_checks() {
     echo "regression: onboot must chmod 600 the TLS private key" >&2
     return 1
   fi
+  if ! grep -q 'trap unlock_ssh EXIT' "$ONBOOT"; then
+    echo "regression: onboot must trap unlock_ssh on EXIT so ForceCommand is always cleared" >&2
+    return 1
+  fi
+  if ! grep -q 'ForceCommand.*droplet' "$ONBOOT"; then
+    echo "regression: onboot must clear marketplace SSH ForceCommand" >&2
+    return 1
+  fi
+  # onboot must not leave an uninitialized API up without immediately running init.
+  if grep -q 'systemctl start vault' "$ONBOOT"; then
+    echo "regression: onboot must not start vault directly (use vault-marketplace-init.sh)" >&2
+    return 1
+  fi
+  if ! grep -q 'vault-marketplace-init.sh' "$ONBOOT"; then
+    echo "regression: onboot must invoke vault-marketplace-init.sh" >&2
+    return 1
+  fi
   if ! awk '
     /openssl req/ { openssl=NR }
-    /systemctl start vault/ { start=NR }
-    END { exit (openssl && start && openssl < start) ? 0 : 1 }
+    /\$\{INIT_SCRIPT\}/ || /"[^"]*vault-marketplace-init\.sh"/ { init=NR }
+    END { exit (openssl && init && openssl < init) ? 0 : 1 }
   ' "$ONBOOT"; then
-    echo "regression: onboot must generate TLS cert before starting vault.service" >&2
+    echo "regression: onboot must generate TLS cert before marketplace init" >&2
     return 1
   fi
 
@@ -211,11 +268,28 @@ run_regression_checks() {
     echo "regression: MOTD must advertise HTTPS UI URL" >&2
     return 1
   fi
+  if ! grep -q '/etc/vault/tls' "$MOTD"; then
+    echo "regression: MOTD must document /etc/vault/tls cert paths" >&2
+    return 1
+  fi
   if [ -n "$README" ]; then
     if ! grep -q '/root/vault-init.txt' "$README"; then
       echo "regression: README must document /root/vault-init.txt" >&2
       return 1
     fi
+    if ! grep -q '/etc/vault/tls/vault.crt' "$README"; then
+      echo "regression: README must document /etc/vault/tls/vault.crt" >&2
+      return 1
+    fi
+  fi
+
+  if [ ! -s "$PGP_KEY" ]; then
+    echo "regression: vendored HashiCorp PGP key missing or empty" >&2
+    return 1
+  fi
+  if ! grep -q 'BEGIN PGP PUBLIC KEY BLOCK' "$PGP_KEY"; then
+    echo "regression: vendored HashiCorp PGP key is not an ASCII-armored public key" >&2
+    return 1
   fi
 
   # Behavioral check: under umask 077, a new file is mode 600.
