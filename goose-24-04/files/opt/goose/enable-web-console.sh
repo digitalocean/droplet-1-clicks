@@ -14,14 +14,9 @@ if [ ! -t 0 ]; then
     exit 1
 fi
 
-if ! systemctl is-active --quiet ttyd-goose; then
-    echo "Starting ttyd (localhost web terminal backend)..."
-    systemctl enable --now ttyd-goose
-fi
-
 echo ""
 echo "=== Goose: HTTPS web console setup ==="
-echo "nginx will listen on ports 80 and 443, proxy to ttyd on 127.0.0.1:7681, and use HTTP Basic Auth."
+echo "nginx will listen on ports 80 and 443, proxy to ttyd via a local Unix socket, and use HTTP Basic Auth."
 echo ""
 
 while true; do
@@ -46,6 +41,7 @@ done
 
 umask 077
 install -d -m 0700 /root
+install -d -m 0700 /etc/goose
 printf '%s\n' "$WEB_PASS" >/root/.goose_web_console_password.txt
 chmod 600 /root/.goose_web_console_password.txt
 echo "Saved password copy at /root/.goose_web_console_password.txt (mode 600). Delete when no longer needed."
@@ -53,6 +49,18 @@ echo "Saved password copy at /root/.goose_web_console_password.txt (mode 600). D
 htpasswd -cb /etc/nginx/.goose-ttyd.htpasswd goose "$WEB_PASS"
 chmod 640 /etc/nginx/.goose-ttyd.htpasswd
 chown root:www-data /etc/nginx/.goose-ttyd.htpasswd
+
+# ttyd -c credentials (same user/password as nginx Basic Auth); root-only env file.
+# Escape for systemd EnvironmentFile double-quoted values (POSIX-like: \ " $ `).
+_ttyd_cred_esc=$(printf '%s' "goose:${WEB_PASS}" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/\$/\\$/g' -e 's/`/\\`/g')
+printf 'TTYD_CRED="%s"\n' "$_ttyd_cred_esc" >/etc/goose/ttyd.env
+chmod 600 /etc/goose/ttyd.env
+unset _ttyd_cred_esc
+
+echo "Starting ttyd (Unix-socket web terminal backend)..."
+systemctl daemon-reload
+systemctl enable --now ttyd-goose
+systemctl restart ttyd-goose
 
 PUBLIC_IP="$(curl -fsS --retry 3 --retry-connrefused --max-time 3 \
     http://169.254.169.254/metadata/v1/interfaces/public/0/ipv4/address 2>/dev/null || true)"

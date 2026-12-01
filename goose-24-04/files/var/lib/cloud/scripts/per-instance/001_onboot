@@ -31,8 +31,7 @@ systemctl stop nginx 2>/dev/null || true
 systemctl disable nginx 2>/dev/null || true
 
 systemctl daemon-reload
-systemctl enable ttyd-goose
-systemctl start ttyd-goose
+# ttyd-goose starts only when the web console is enabled (first-login or enable-web-console.sh).
 
 if ! grep -q 'goose-24-04 first-login' /root/.bashrc 2>/dev/null; then
     cat >>/root/.bashrc <<'EOM'

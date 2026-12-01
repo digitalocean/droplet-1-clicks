@@ -10,12 +10,12 @@ Goose is an AI agent framework for real work: install packages, run commands, ed
 
 | Component | Role |
 |-----------|------|
-| **ttyd** | Web terminal bound to `127.0.0.1:7681` (not exposed directly). |
-| **nginx** | Listens on 80/443, terminates TLS, enforces **HTTP Basic Auth**, reverse-proxies WebSockets to ttyd. |
+| **ttyd** | Web terminal on a local Unix socket (`/run/ttyd-goose/ttyd.sock`), started only when the web console is enabled. Requires its own credentials (same user/password as nginx Basic Auth). |
+| **nginx** | Listens on 80/443, terminates TLS, enforces **HTTP Basic Auth**, rejects cross-origin WebSocket upgrades, reverse-proxies to ttyd. |
 | **Certbot (venv)** | `/opt/certbot-venv` with Certbot 5.4+ for **IP address** certificates using Let's Encrypt's **shortlived** profile (six-day lifetime; renewal is scheduled). |
 | **First-login script** | `/opt/goose/first-login-setup.sh` (hooked from `/root/.bashrc` until setup completes). |
 | **Goose CLI** | Installed at **image build** time (`goose-24-04/scripts/goose.sh`) to `/usr/local/bin/goose` so a broken upstream install fails Packer instead of first login. |
-| **Enable web later** | `/opt/goose/enable-web-console.sh` — prompts for password, starts nginx, TLS, Certbot, renewal cron. |
+| **Enable web later** | `/opt/goose/enable-web-console.sh` — prompts for password, starts ttyd-goose + nginx, TLS, Certbot, renewal cron. |
 | **DigitalOcean Inference** | Declarative provider id **`digitalocean_inference`** (`digitalocean_inference.json` → `~/.config/goose/custom_providers/`). Default model **`minimax-m2.5`**. Optional key during first login or via `/opt/goose/configure-do-key.sh`. Writes `secrets.yaml`, sets `GOOSE_PROVIDER` / `GOOSE_MODEL`, enables file-backed secrets (`GOOSE_DISABLE_KEYRING`), and loads `DO_MODEL_ACCESS_API_KEY` from `/etc/profile.d` plus `.bashrc` (non-login SSH). |
 
 ## System requirements
@@ -40,10 +40,10 @@ ssh root@YOUR_DROPLET_IPV4
 The first interactive login runs the setup wizard. It will:
 
 1. **Prompt for a web console password.** Enter the same password twice, **minimum 8 characters**, to enable nginx, HTTP Basic Auth, and the browser terminal. **Leave both prompts empty** (press Enter twice each time) if you **do not** want nginx or a public HTTPS web UI; you can enable the web console later with **`/opt/goose/enable-web-console.sh`**.
-2. **If you set a web password:** a **local copy** is saved at `/root/.goose_web_console_password.txt` (mode `600`), nginx serves the web terminal, and **Certbot** requests a **Let's Encrypt** certificate for this Droplet's **public IPv4** (short-lived IP profile) with renewal configured. **If you skipped the password**, nginx and Certbot for the browser stay off until you run **`/opt/goose/enable-web-console.sh`**.
+2. **If you set a web password:** a **local copy** is saved at `/root/.goose_web_console_password.txt` (mode `600`), **ttyd-goose** and nginx serve the web terminal, and **Certbot** requests a **Let's Encrypt** certificate for this Droplet's **public IPv4** (short-lived IP profile) with renewal configured. **If you skipped the password**, ttyd, nginx, and Certbot for the browser stay off until you run **`/opt/goose/enable-web-console.sh`**.
 3. The **Goose CLI** is already on the image from the build; use `goose --version` to confirm. Run `goose configure` when you want other providers beyond what the wizard sets up for DigitalOcean Inference.
 
-4. **Optional — DigitalOcean Inference:** enter your [Inference model access key](https://cloud.digitalocean.com/gen-ai) when prompted, or press Enter to skip and run `/opt/goose/configure-do-key.sh` later. The image installs **DigitalOcean Inference** (`GOOSE_PROVIDER: digitalocean_model`) against `https://inference.do-ai.run/v1` with the same model ids as the OpenClaw/OpenCode 1-Clicks (for example `minimax-m2.5`, `kimi-k3`, `anthropic-claude-4.5-sonnet`). Default model is **`minimax-m2.5`**; edit `GOOSE_MODEL` in `~/.config/goose/config.yaml` or use `goose configure` to switch. If you enter a key, you do **not** need to run `goose configure` for DigitalOcean Inference alone.
+4. **Optional — DigitalOcean Inference:** enter your [model access key](https://cloud.digitalocean.com/model-studio/manage-keys) when prompted (**Inference > Manage > Create Model Access Key**), or press Enter to skip and run `/opt/goose/configure-do-key.sh` later. The image installs **DigitalOcean Inference** (`GOOSE_PROVIDER: digitalocean_model`) against `https://inference.do-ai.run/v1` with the same model ids as the OpenClaw/OpenCode 1-Clicks (for example `minimax-m2.5`, `kimi-k3`, `anthropic-claude-4.5-sonnet`). Default model is **`minimax-m2.5`**; edit `GOOSE_MODEL` in `~/.config/goose/config.yaml` or use `goose configure` to switch. If you enter a key, you do **not** need to run `goose configure` for DigitalOcean Inference alone.
 
 ### 3. Open the web console (if enabled)
 
@@ -66,7 +66,7 @@ If you skipped the web password on first login, run as **root** over SSH:
 /opt/goose/enable-web-console.sh
 ```
 
-You will be prompted for a password (8+ characters). The script configures nginx, starts it, requests a Let's Encrypt IP certificate when possible, and installs the renewal cron job.
+You will be prompted for a password (8+ characters). The script starts ttyd-goose, configures nginx, requests a Let's Encrypt IP certificate when possible, and installs the renewal cron job.
 
 ### 4. Use Goose on the CLI
 
@@ -88,7 +88,7 @@ If issuance fails (firewall, rate limits, or connectivity), nginx continues usin
 
 ## Firewall and ports
 
-UFW is configured via `014-ufw-nginx.sh`: **SSH**, **HTTP**, and **HTTPS** are allowed. ttyd is **not** exposed on a public port; only nginx is (when nginx is running). If you never use the web console, you may tighten UFW if you prefer.
+UFW is configured via `014-ufw-nginx.sh`: **SSH**, **HTTP**, and **HTTPS** are allowed. ttyd listens only on a local Unix socket (not a TCP port) and only while the web console is enabled; only nginx is public. If you never use the web console, you may tighten UFW if you prefer.
 
 ## Files and paths
 
@@ -103,10 +103,12 @@ UFW is configured via `014-ufw-nginx.sh`: **SSH**, **HTTP**, and **HTTPS** are a
 | `/root/.config/goose/config.yaml` | `GOOSE_PROVIDER`, `GOOSE_MODEL`, `GOOSE_DISABLE_KEYRING` when DO Inference is configured |
 | `/opt/goose/custom_providers/digitalocean_model.json` | Declarative provider definition (copied to `/root/.config/goose/custom_providers/`) |
 | `/etc/profile.d/goose-do.sh` | Optional `export DO_MODEL_ACCESS_API_KEY=…` (mode 600); also sourced from `.bashrc` |
-| `/opt/goose/enable-web-console.sh` | Prompt for password; start nginx, TLS, Certbot, cron |
+| `/opt/goose/enable-web-console.sh` | Prompt for password; start ttyd-goose, nginx, TLS, Certbot, cron |
 | `/root/.goose-web-console-disabled` | Present if you skipped the web password at first login |
 | `/opt/goose/nginx-*.conf.tpl` | nginx templates used during boot / setup |
 | `/etc/nginx/.goose-ttyd.htpasswd` | HTTP Basic credentials for the web console |
+| `/etc/goose/ttyd.env` | ttyd `-c` credentials (`TTYD_CRED`); mode `600`; created when the console is enabled |
+| `/etc/systemd/system/ttyd-goose.service` | Goose ttyd unit (Unix socket; package `ttyd` unit is masked) |
 | `/root/.goose_web_console_password.txt` | Plain-text copy of the web password (remove when appropriate) |
 | `/root/.goose-first-login-done` | Marker that first-login completed |
 | `/opt/certbot-venv/bin/certbot` | Certbot for issuance and renewal |

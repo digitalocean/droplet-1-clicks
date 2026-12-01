@@ -41,7 +41,9 @@ The first time you log in as root, /opt/goose/first-login-setup.sh runs automati
 
        /opt/goose/configure-do-key.sh
 
-     Create a model access key in the DO control panel (Gen AI / DigitalOcean Inference).
+     Create a model access key at:
+       https://cloud.digitalocean.com/model-studio/manage-keys
+       (Inference > Manage > Create Model Access Key)
 
      If you upgraded from a snapshot that set GOOSE_PROVIDER to kimi (older
      workaround) or your declarative JSON is stale, run as root:
@@ -80,18 +82,19 @@ Run as root, from an interactive SSH session:
 
   /opt/goose/enable-web-console.sh
 
-You will be prompted for the web password (min 8 characters). The script writes
-nginx config, starts nginx, obtains a Let's Encrypt IP certificate when possible,
-and installs the renewal cron job.
+You will be prompted for the web password (min 8 characters). The script starts
+ttyd-goose, writes nginx config, starts nginx, obtains a Let's Encrypt IP
+certificate when possible, and installs the renewal cron job.
 
 WEB TERMINAL (when nginx is enabled)
 ====================================
 
-ttyd serves a shell on 127.0.0.1:7681. nginx listens on 80/443, proxies WebSockets
-to ttyd, and enforces HTTP Basic authentication (user: goose).
+ttyd serves a root shell on a local Unix socket (/run/ttyd-goose/ttyd.sock), with
+its own credentials (-c) matching the nginx Basic Auth user/password (goose).
+nginx listens on 80/443, rejects cross-origin WebSocket upgrades, proxies to the
+socket, and enforces HTTP Basic authentication.
 
-When the web console was skipped, nginx is stopped and disabled; ttyd may still
-run for local forwarding.
+When the web console was skipped, nginx and ttyd-goose are stopped and disabled.
 
 TLS AND RENEWAL
 ===============

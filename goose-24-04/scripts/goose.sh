@@ -30,7 +30,11 @@ systemctl enable nginx
 systemctl restart nginx
 
 systemctl daemon-reload
-systemctl enable ttyd-goose
+
+# Package ttyd ships/enables its own unit on 7681; mask it so only ttyd-goose can run.
+systemctl disable --now ttyd 2>/dev/null || true
+systemctl mask ttyd 2>/dev/null || true
+# ttyd-goose starts only when the customer enables the web console (first-login or enable-web-console.sh).
 
 # Goose CLI: install during image build so a broken upstream installer fails Packer, not customer first login.
 GOOSE_REL="${application_version:-stable}"
