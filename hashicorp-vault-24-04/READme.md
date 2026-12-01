@@ -1,10 +1,14 @@
 # HashiCorp Vault usage
 
-## After HashiCort Vault is installed
+## After HashiCorp Vault is installed
 
-Root token and 5 keys are generated and saved in file /.digitalocean_vault_tokens.txt. UI is accessible in a browser by URL `https://IP:8200`. 
+On first root login, Vault is initialized and the unseal key shares plus root token are written to `/root/vault-init.txt` with mode `600` (`umask 077`). Copy those values off the Droplet and store them securely; do not leave them on disk long-term.
 
-Marketplace team strongly recommends to use your domain name and configure certbot (it's preinstalled).
+The UI and API are served over HTTPS at `https://IP:8200` using a per-droplet self-signed certificate generated on first boot. Your browser will warn about the certificate until you replace it.
+
+Marketplace team strongly recommends using your domain name and configuring Certbot (it is preinstalled) for a trusted certificate.
+
+Port 8200 is opened in UFW only after `vault operator init` succeeds and Vault reports `initialized`.
 
 ## Useful links
 

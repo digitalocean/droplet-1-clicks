@@ -2,7 +2,7 @@
   "variables": {
     "do_api_token": "{{env `DIGITALOCEAN_API_TOKEN`}}",
     "image_name": "hashicorp-vault-24-04-snapshot-{{timestamp}}",
-    "apt_packages": "apt-transport-https gnupg2 nginx wget curl unzip git python3-certbot-nginx python3-pip",
+    "apt_packages": "apt-transport-https gnupg2 nginx wget curl unzip git openssl python3-certbot-nginx python3-pip",
     "application_name": "HashiCorp Vault",
     "application_version": "latest"
   },
@@ -67,6 +67,7 @@
       ],
       "scripts": [
         "hashicorp-vault-24-04/scripts/012-vault.sh",
+        "hashicorp-vault-24-04/scripts/99-vault-regression.sh",
         "common/scripts/018-force-ssh-logout.sh",
         "common/scripts/900-cleanup.sh"
       ]

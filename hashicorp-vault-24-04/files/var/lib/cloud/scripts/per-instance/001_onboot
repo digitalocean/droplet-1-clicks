@@ -1,8 +1,39 @@
 #!/bin/bash
 
-sudo systemctl daemon-reload
-sudo systemctl enable vault.service
-sudo systemctl start vault.service
+set -euo pipefail
+
+PUBLIC_IP="$(hostname -I | awk '{print $1}')"
+TLS_DIR="/etc/vault/tls"
+CERT_FILE="${TLS_DIR}/vault.crt"
+KEY_FILE="${TLS_DIR}/vault.key"
+CONFIG_FILE="/etc/vault/config.hcl"
+
+if [ -z "${PUBLIC_IP}" ]; then
+    echo "001_onboot: unable to determine droplet IPv4 address" >&2
+    exit 1
+fi
+
+mkdir -p "${TLS_DIR}"
+
+if [ ! -f "${CERT_FILE}" ] || [ ! -f "${KEY_FILE}" ]; then
+    openssl req -x509 -nodes -newkey rsa:2048 -days 3650 \
+        -subj "/CN=${PUBLIC_IP}" \
+        -addext "subjectAltName=IP:${PUBLIC_IP}" \
+        -keyout "${KEY_FILE}" \
+        -out "${CERT_FILE}"
+fi
+
+chown -R vault:vault "${TLS_DIR}"
+chmod 750 "${TLS_DIR}"
+chmod 600 "${KEY_FILE}"
+chmod 644 "${CERT_FILE}"
+
+# Advertise the public HTTPS endpoint for this single-node deployment.
+sed -i "s|^api_addr[[:space:]]*=.*|api_addr        = \"https://${PUBLIC_IP}:8200\"|" "${CONFIG_FILE}"
+
+systemctl daemon-reload
+systemctl enable vault.service
+systemctl start vault.service
 
 # Remove the ssh force logout command
 sed -e '/Match User root/d' \
