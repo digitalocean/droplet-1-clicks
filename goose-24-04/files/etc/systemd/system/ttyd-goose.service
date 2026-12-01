@@ -1,11 +1,15 @@
 [Unit]
-Description=Web terminal for Goose (ttyd, localhost only)
+Description=Web terminal for Goose (ttyd, Unix socket)
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/ttyd -i 127.0.0.1 -p 7681 -W bash -l
+RuntimeDirectory=ttyd-goose
+EnvironmentFile=/etc/goose/ttyd.env
+# Use a shell so -c "$TTYD_CRED" stays one argument (passwords may contain spaces).
+ExecStart=/bin/sh -c 'exec /usr/bin/ttyd -O -W -i /run/ttyd-goose/ttyd.sock -c "$TTYD_CRED" bash -l'
+ExecStartPost=/bin/sh -c 'for i in 1 2 3 4 5 6 7 8 9 10; do [ -S /run/ttyd-goose/ttyd.sock ] && break; sleep 0.2; done; chmod 0660 /run/ttyd-goose/ttyd.sock && chown root:www-data /run/ttyd-goose/ttyd.sock'
 Restart=on-failure
 RestartSec=3
 
