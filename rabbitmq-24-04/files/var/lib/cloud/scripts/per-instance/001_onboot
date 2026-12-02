@@ -19,9 +19,6 @@ EOM
 chmod 600 /root/.digitalocean_password
 
 # First boot creates a per-droplet Erlang cookie and mnesia after Packer wipe.
-# Service is masked during image build so apt cleanup cannot bake a shared cookie.
-systemctl unmask rabbitmq-server
-systemctl enable rabbitmq-server
 systemctl start rabbitmq-server
 if ! timeout 120 rabbitmqctl await_startup; then
   echo "ERROR: rabbitmq-server did not become ready within 120s" >&2

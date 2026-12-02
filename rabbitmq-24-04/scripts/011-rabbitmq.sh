@@ -60,10 +60,6 @@ sudo rabbitmq-plugins enable rabbitmq_management
 ## Drop bake-time Erlang cookie and node database so each droplet generates a
 ## unique cookie on first boot (MP-9242 / VULN-6173). Plugin enablement in
 ## /etc/rabbitmq/enabled_plugins is preserved.
-## Mask until first boot so apt upgrade/reconfigure in 900-cleanup cannot
-## restart rabbitmq-server and recreate a shared cookie in the snapshot.
 systemctl stop rabbitmq-server
-systemctl disable rabbitmq-server
-systemctl mask rabbitmq-server
 rm -f /var/lib/rabbitmq/.erlang.cookie /root/.erlang.cookie
 rm -rf /var/lib/rabbitmq/mnesia/*
