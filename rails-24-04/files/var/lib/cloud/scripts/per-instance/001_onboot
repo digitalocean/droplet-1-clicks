@@ -36,6 +36,80 @@ echo "Docker is ready"
 # Change to application directory
 cd /opt/rails-app
 
+# MP-9250: generate per-Droplet secrets once, before any containers start.
+# A missing placeholder is not enough: .env can be updated while master.key is
+# still the image key, missing, or empty.
+PLACEHOLDER="PLACEHOLDER_WILL_BE_REPLACED_ON_FIRST_BOOT"
+
+write_master_key() {
+    MASTER_KEY=$(openssl rand -hex 16)
+    if [ -z "$MASTER_KEY" ]; then
+        echo "ERROR: failed to generate master.key" >&2
+        exit 1
+    fi
+    printf '%s' "$MASTER_KEY" > /opt/rails-app/config/master.key
+    chmod 600 /opt/rails-app/config/master.key
+    chown 1000:1000 /opt/rails-app/config/master.key
+    # credentials.yml.enc is rebuilt during docker-compose build to match this key
+    rm -f /opt/rails-app/config/credentials.yml.enc
+    if grep -q '^RAILS_MASTER_KEY=' .env; then
+        sed -i "s/^RAILS_MASTER_KEY=.*/RAILS_MASTER_KEY=${MASTER_KEY}/" .env
+    else
+        echo "RAILS_MASTER_KEY=${MASTER_KEY}" >> .env
+    fi
+    if ! grep -q "^RAILS_MASTER_KEY=${MASTER_KEY}$" .env; then
+        echo "ERROR: failed to record RAILS_MASTER_KEY" >&2
+        exit 1
+    fi
+}
+
+master_key_needs_rotation() {
+    if [ ! -s /opt/rails-app/config/master.key ]; then
+        return 0
+    fi
+    if [ ! -s /opt/rails-app/config/master.key.image-sha256 ]; then
+        return 1
+    fi
+    current=$(sha256sum /opt/rails-app/config/master.key | awk '{print $1}')
+    image=$(awk '{print $1}' /opt/rails-app/config/master.key.image-sha256)
+    [ "$current" = "$image" ]
+}
+
+if grep -q "$PLACEHOLDER" /opt/rails-app/.env 2>/dev/null; then
+    echo "Generating unique secrets for this droplet..."
+    SECRET_KEY_BASE=$(openssl rand -hex 64)
+    POSTGRES_PASSWORD=$(openssl rand -hex 16)
+    if [ -z "$SECRET_KEY_BASE" ] || [ -z "$POSTGRES_PASSWORD" ]; then
+        echo "ERROR: failed to generate secrets" >&2
+        exit 1
+    fi
+
+    sed -i "s/SECRET_KEY_BASE=${PLACEHOLDER}/SECRET_KEY_BASE=${SECRET_KEY_BASE}/" .env
+    sed -i "s/POSTGRES_PASSWORD=${PLACEHOLDER}/POSTGRES_PASSWORD=${POSTGRES_PASSWORD}/" .env
+    sed -i "s|DATABASE_URL=postgresql://rails:${PLACEHOLDER}@db:5432/rails_production|DATABASE_URL=postgresql://rails:${POSTGRES_PASSWORD}@db:5432/rails_production|" .env
+
+    if grep -q "$PLACEHOLDER" .env; then
+        echo "ERROR: secret placeholder still present in /opt/rails-app/.env; refusing to start" >&2
+        exit 1
+    fi
+
+    cat > /root/.digitalocean_passwords << EOF
+RAILS_SECRET_KEY_BASE=${SECRET_KEY_BASE}
+POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+EOF
+    chmod 600 /root/.digitalocean_passwords
+
+    write_master_key
+    echo "Secrets generated successfully."
+elif master_key_needs_rotation; then
+    echo "master.key is missing, empty, or still the image key; rotating key only..."
+    write_master_key
+    echo "master.key rotated."
+else
+    echo "Secrets already present; skipping generation."
+fi
+chmod 600 /opt/rails-app/.env
+
 # Start loading page immediately
 # Run the loading script
 echo "Starting loading page..."
@@ -43,6 +117,12 @@ if /opt/rails-app/start-loading.sh; then
     echo "✅ Loading page started successfully"
 else
     echo "❌ Loading page failed to start"
+fi
+
+# rails new excludes config/master.key. Re-include it so the image build can
+# rewrite credentials.yml.enc for this Droplet's key.
+if [ -f .dockerignore ] && ! grep -qx '!/config/master.key' .dockerignore; then
+    printf '\n# MP-9250: image build must see the per-Droplet master.key\n!/config/master.key\n' >> .dockerignore
 fi
 
 # Build the application (this was skipped during Packer build)
