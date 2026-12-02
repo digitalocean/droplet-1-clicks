@@ -38,10 +38,15 @@ vault_is_initialized() {
 }
 
 wait_for_vault_api() {
+    # vault status exits 0 (unsealed) or 2 (sealed) when the API is up.
+    # Disable set -e around status so a direct call still retries on other codes
+    # instead of aborting the script before rc is checked.
     local i rc
     for i in $(seq 1 30); do
+        set +e
         vault status -format=json >/dev/null 2>&1
         rc=$?
+        set -e
         if [ "$rc" -eq 0 ] || [ "$rc" -eq 2 ]; then
             return 0
         fi

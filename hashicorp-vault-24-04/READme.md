@@ -15,5 +15,5 @@ Marketplace team strongly recommends using your domain name and a trusted certif
 
 ## Useful links
 
-* [Configure Vault](https://www.digitalocean.com/community/tutorials/how-to-securely-manage-secrets-with-hashicorp-vault-on-ubuntu-20-04)
-* [Using certbot](https://www.digitalocean.com/community/tutorials/how-to-use-certbot-standalone-mode-to-retrieve-let-s-encrypt-ssl-certificates-on-ubuntu-20-04)
+* [Configure Vault](https://developer.hashicorp.com/vault/docs)
+* [Using certbot](https://www.digitalocean.com/community/tutorials/how-to-use-certbot-standalone-mode-to-retrieve-let-s-encrypt-ssl-certificates-on-ubuntu-22-04)
