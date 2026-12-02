@@ -14,14 +14,26 @@ cred_path = File.join(root, "config", "credentials.yml.enc")
 
 abort "config/master.key is missing" unless File.file?(key_path)
 
-File.delete(cred_path) if File.file?(cred_path)
-
 enc = ActiveSupport::EncryptedConfiguration.new(
   config_path: cred_path,
   key_path: key_path,
   env_key: "RAILS_MASTER_KEY",
   raise_if_missing_key: true
 )
-enc.write("secret_key_base: #{SecureRandom.hex(64)}\n")
 
-puts "Wrote #{cred_path} for current master.key"
+decryptable = false
+if File.file?(cred_path) && !File.empty?(cred_path)
+  begin
+    enc.read
+    decryptable = true
+  rescue ActiveSupport::MessageEncryptor::InvalidMessage
+    decryptable = false
+  end
+end
+
+if decryptable
+  puts "#{cred_path} matches master.key; left unchanged"
+else
+  enc.write("secret_key_base: #{SecureRandom.hex(64)}\n")
+  puts "Wrote #{cred_path} for current master.key"
+end
