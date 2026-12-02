@@ -41,5 +41,16 @@ rabbitmqctl set_permissions -p / 'admin' ".*" ".*" ".*"
 if rabbitmqctl list_users | awk '{print $1}' | grep -qx guest; then
   rabbitmqctl delete_user guest
 fi
+# Marker for MOTD / live checks — only set once guest is confirmed gone.
+if rabbitmqctl list_users | awk '{print $1}' | grep -qx guest; then
+  echo "ERROR: guest user still present after delete attempt" >&2
+  exit 1
+fi
+mkdir -p /var/lib/digitalocean
+touch /var/lib/digitalocean/rabbitmq-guest-removed
 
 systemctl restart rabbitmq-server
+if ! timeout 120 rabbitmqctl await_startup; then
+  echo "ERROR: rabbitmq-server did not become ready after restart within 120s" >&2
+  exit 1
+fi
