@@ -12,9 +12,11 @@ https://github.com/digitalocean/droplet-1-clicks/tree/master/jitsi-24-04
 I you want to use this image, you agree to the Apache License.
 See https://github.com/jitsi/jitsi/blob/master/LICENSE.
 
-Jitsi packages are already installed. Type 'bash /var/complete-jitsi-setup.sh'
-to enter your public domain name and finish certificate setup if and only if
-you agree to the Jitsi License.
+Jitsi packages are already installed. On first boot this image rotates the
+TURN secret and the focus/jvb passwords so they are unique to this Droplet.
+
+Type 'bash /var/complete-jitsi-setup.sh' to enter your public domain name and
+finish certificate setup if and only if you agree to the Jitsi License.
 
 HTTPS is served with HTTP/1.1 only (HTTP/2 disabled) as a mitigation for
 CVE-2026-123007; host nginx is from nginx.org mainline (>= 1.31.9).

@@ -30,6 +30,18 @@ case "$JITSI_HOSTNAME" in
         ;;
 esac
 
+# Same lock as 000-jitsi-rotate-secrets.sh: first-boot rotation must not interleave
+# with the renames and re-registration below.
+install -d -m 0755 /var/lib/digitalocean
+exec 9>/var/lib/digitalocean/jitsi-secrets-rotate.lock
+if ! flock -n 9; then
+    echo "Waiting for first-boot Jitsi secret rotation to finish..."
+    if ! flock -w 600 9; then
+        echo "ERROR: first-boot secret rotation is still running; try again in a few minutes." >&2
+        exit 1
+    fi
+fi
+
 move_if_exists() {
     local old="$1" new="$2"
     if [ -e "$old" ] || [ -L "$old" ]; then

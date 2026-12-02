@@ -5,13 +5,16 @@ set -euo pipefail
 
 usage() {
   echo "Usage: $0 [--old-host OLD_HOSTNAME] [--skip-nginx-certs] HOSTNAME" >&2
+  echo "       $0 --self-test" >&2
   echo "  --skip-nginx-certs  do not regenerate nginx self-signed certs (e.g. after Let's Encrypt)." >&2
   echo "                      Prosody certs are always regenerated." >&2
+  echo "  --self-test         run fixture checks for Prosody/HOCON updates and exit." >&2
   exit 2
 }
 
 OLD_HOST=""
 SKIP_NGINX_CERTS=0
+SELF_TEST=0
 HOSTNAME=""
 
 while [ "$#" -gt 0 ]; do
@@ -23,6 +26,10 @@ while [ "$#" -gt 0 ]; do
       ;;
     --skip-nginx-certs)
       SKIP_NGINX_CERTS=1
+      shift
+      ;;
+    --self-test)
+      SELF_TEST=1
       shift
       ;;
     -h|--help)
@@ -38,7 +45,9 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
-[ -n "$HOSTNAME" ] || usage
+if [ "$SELF_TEST" -eq 0 ]; then
+  [ -n "$HOSTNAME" ] || usage
+fi
 
 AUTH_HOST="auth.${HOSTNAME}"
 TURN_CONF="/etc/turnserver.conf"
@@ -74,47 +83,6 @@ set_kv_file() {
   fi
 }
 
-# Rewrite the first quoted/unquoted assignment for KEY. Exits non-zero if no match.
-replace_assignment() {
-  local file="$1"
-  local key="$2"
-  local value="$3"
-  require_file "$file" "$key config"
-  python3 - "$file" "$key" "$value" <<'PY'
-import re
-import sys
-
-path, key, value = sys.argv[1], sys.argv[2], sys.argv[3]
-with open(path, encoding="utf-8") as f:
-    text = f.read()
-
-patterns = [
-    rf'(?m)^(\s*{re.escape(key)}\s*=\s*)"[^"]*"',
-    rf"(?m)^(\s*{re.escape(key)}\s*=\s*)'[^']*'",
-    rf'(?m)^(\s*{re.escape(key)}\s*:\s*)"[^"]*"',
-    rf"(?m)^(\s*{re.escape(key)}\s*:\s*)'[^']*'",
-    # Unquoted HOCON / properties forms
-    rf'(?m)^(\s*{re.escape(key)}\s*=\s*)[^\s#;][^\n]*',
-    rf'(?m)^(\s*{re.escape(key)}\s*:\s*)[^\s#;][^\n]*',
-]
-
-updated = text
-matched = False
-for pattern in patterns:
-    updated, count = re.subn(pattern, rf'\1"{value}"', updated, count=1)
-    if count:
-        matched = True
-        break
-
-if not matched:
-    sys.stderr.write(f"ERROR: could not find {key} in {path}\n")
-    sys.exit(1)
-
-with open(path, "w", encoding="utf-8") as f:
-    f.write(updated)
-PY
-}
-
 update_prosody_turn_secret() {
   local file="$1"
   local secret="$2"
@@ -129,18 +97,19 @@ with open(path, encoding="utf-8") as f:
 
 updated = text
 matched = False
+# Update every present key so legacy + modern Prosody TURN settings stay in sync.
 for key in ("external_service_secret", "turncredentials_secret"):
     for pattern, repl in (
-        (rf'(?m)^(\s*{key}\s*=\s*)"[^"]*"\s*;?', rf'\1"{secret}";'),
-        (rf"(?m)^(\s*{key}\s*=\s*)'[^']*'\s*;?", rf"\1'{secret}';"),
+        # [ \t] only: \s would swallow the newline and glue the next key onto this line.
+        (rf'(?m)^(\s*{key}\s*=\s*)"[^"]*"[ \t]*;?', rf'\1"{secret}";'),
+        (rf"(?m)^(\s*{key}\s*=\s*)'[^']*'[ \t]*;?", rf"\1'{secret}';"),
         (rf'(?m)^(\s*{key}\s*=\s*)[^\s"\';#][^\n]*', rf'\1"{secret}";'),
     ):
         updated, count = re.subn(pattern, repl, updated, count=1)
         if count:
             matched = True
             break
-    if matched:
-        break
+    # Continue to the next key name even after a successful update.
 
 if not matched:
     sys.stderr.write(
@@ -151,6 +120,58 @@ if not matched:
 
 with open(path, "w", encoding="utf-8") as f:
     f.write(updated)
+PY
+}
+
+# Rewrite KEY only when nested under the dotted HOCON path parents (e.g. jicofo.xmpp.client.password).
+replace_hocon_path() {
+  local file="$1"
+  local dotted_path="$2"
+  local value="$3"
+  require_file "$file" "$dotted_path config"
+  python3 - "$file" "$dotted_path" "$value" <<'PY'
+import re
+import sys
+
+path, dotted, value = sys.argv[1], sys.argv[2], sys.argv[3]
+parts = dotted.split(".")
+if len(parts) < 2:
+    sys.stderr.write(f"ERROR: invalid HOCON path {dotted}\n")
+    sys.exit(1)
+leaf, parents = parts[-1], parts[:-1]
+
+with open(path, encoding="utf-8") as f:
+    text = f.read()
+
+stack = []
+matched = False
+out = []
+assign_re = re.compile(
+    rf'^(\s*{re.escape(leaf)}\s*[=:]\s*)(?:"[^"]*"|\'[^\']*\'|[^\s#;]+)'
+)
+token_re = re.compile(r'([A-Za-z0-9._-]+)\s*[:=]?\s*\{|\}')
+
+for line in text.splitlines(keepends=True):
+    if stack == parents:
+        updated_line, count = assign_re.subn(rf'\1"{value}"', line, count=1)
+        if count:
+            line = updated_line
+            matched = True
+
+    code = line.split("#", 1)[0]
+    for tok in token_re.finditer(code):
+        if tok.group(1):
+            stack.append(tok.group(1))
+        elif stack:
+            stack.pop()
+    out.append(line)
+
+if not matched:
+    sys.stderr.write(f"ERROR: could not find {dotted} in {path}\n")
+    sys.exit(1)
+
+with open(path, "w", encoding="utf-8") as f:
+    f.write("".join(out))
 PY
 }
 
@@ -175,7 +196,7 @@ update_jicofo_password() {
        hocon -f "$JICOFO_HOCON" set jicofo.xmpp.client.password "\"${password}\"" >/dev/null 2>&1; then
       updated=1
     else
-      replace_assignment "$JICOFO_HOCON" password "$password"
+      replace_hocon_path "$JICOFO_HOCON" "jicofo.xmpp.client.password" "$password"
       updated=1
     fi
   fi
@@ -197,7 +218,7 @@ update_jvb_password() {
        hocon -f "$JVB_HOCON" set videobridge.apis.xmpp-client.configs.shard.PASSWORD "\"${password}\"" >/dev/null 2>&1; then
       updated=1
     else
-      replace_assignment "$JVB_HOCON" PASSWORD "$password"
+      replace_hocon_path "$JVB_HOCON" "videobridge.apis.xmpp-client.configs.shard.PASSWORD" "$password"
       updated=1
     fi
   fi
@@ -230,6 +251,15 @@ unregister_account() {
   prosodyctl unregister "$user" "$host" >/dev/null 2>&1 || true
   # Older prosodyctl spelling
   prosodyctl deluser "${user}@${host}" >/dev/null 2>&1 || true
+}
+
+# prosodyctl cannot unregister on a VirtualHost that domain setup already renamed away.
+remove_host_data() {
+  local host="$1"
+  local encoded
+  encoded=$(printf '%s' "$host" | sed -e 's/%/%25/g' -e 's/\./%2e/g' -e 's/-/%2d/g' -e 's/_/%5f/g')
+  [ -n "$encoded" ] || return 0
+  rm -rf "/var/lib/prosody/${encoded}"
 }
 
 register_account() {
@@ -319,12 +349,158 @@ restart_jitsi_stack() {
   fi
   restart_and_assert jicofo
   restart_and_assert jitsi-videobridge2
+  # A failed nginx reload must fail rotation so the retry unit runs again; otherwise
+  # nginx keeps serving the shared build-time certificate.
   if command -v nginx >/dev/null 2>&1; then
-    if nginx -t >/dev/null 2>&1; then
-      systemctl restart nginx.service >/dev/null 2>&1 || service nginx restart >/dev/null 2>&1 || true
+    if ! nginx -t >/dev/null 2>&1; then
+      echo "ERROR: nginx -t failed; nginx not restarted with rotated certs" >&2
+      nginx -t >&2 || true
+      exit 1
     fi
+    restart_and_assert nginx
   fi
 }
+
+run_config_fixtures() {
+  local prosody jicofo jvb body
+  # Not local: the EXIT trap runs after this function returns.
+  _FIXTURE_TMP=$(mktemp -d)
+  trap 'rm -rf "${_FIXTURE_TMP}"' EXIT
+  tmp="${_FIXTURE_TMP}"
+
+  prosody="${tmp}/prosody.cfg.lua"
+  jicofo="${tmp}/jicofo.conf"
+  jvb="${tmp}/jvb.conf"
+
+  cat > "$prosody" <<'EOF'
+VirtualHost "jitsi.localhost"
+    external_service_secret = "old-ext";
+    turncredentials_secret = "old-turn";
+    authentication = "internal_hashed";
+EOF
+
+  cat > "$jicofo" <<'EOF'
+jicofo {
+  xmpp {
+    client {
+      password = "old-focus"
+    }
+  }
+}
+authentication {
+  password = "do-not-touch-focus"
+}
+EOF
+
+  cat > "$jvb" <<'EOF'
+videobridge {
+  apis {
+    xmpp-client {
+      configs {
+        shard {
+          PASSWORD = "old-jvb"
+        }
+      }
+    }
+  }
+}
+other {
+  PASSWORD = "do-not-touch-jvb"
+}
+EOF
+
+  update_prosody_turn_secret "$prosody" "new-turn-secret"
+  replace_hocon_path "$jicofo" "jicofo.xmpp.client.password" "new-focus"
+  replace_hocon_path "$jvb" "videobridge.apis.xmpp-client.configs.shard.PASSWORD" "new-jvb"
+
+  body=$(cat "$prosody")
+  case "$body" in
+    *'external_service_secret = "new-turn-secret"'*) ;;
+    *) echo "ERROR: fixture did not update external_service_secret" >&2; exit 1 ;;
+  esac
+  case "$body" in
+    *'turncredentials_secret = "new-turn-secret"'*) ;;
+    *) echo "ERROR: fixture did not update turncredentials_secret" >&2; exit 1 ;;
+  esac
+  case "$body" in
+    *'authentication = "internal_hashed"'*) ;;
+    *) echo "ERROR: fixture rewrote unrelated Prosody setting" >&2; exit 1 ;;
+  esac
+
+  body=$(cat "$jicofo")
+  case "$body" in
+    *'password = "new-focus"'*) ;;
+    *) echo "ERROR: fixture did not update jicofo client password" >&2; exit 1 ;;
+  esac
+  case "$body" in
+    *'password = "do-not-touch-focus"'*) ;;
+    *) echo "ERROR: fixture rewrote jicofo password outside xmpp.client" >&2; exit 1 ;;
+  esac
+
+  body=$(cat "$jvb")
+  case "$body" in
+    *'PASSWORD = "new-jvb"'*) ;;
+    *) echo "ERROR: fixture did not update videobridge shard PASSWORD" >&2; exit 1 ;;
+  esac
+  case "$body" in
+    *'PASSWORD = "do-not-touch-jvb"'*) ;;
+    *) echo "ERROR: fixture rewrote PASSWORD outside videobridge shard" >&2; exit 1 ;;
+  esac
+
+  # No trailing semicolons: both keys must update and stay on separate lines.
+  cat > "$prosody" <<'EOF'
+VirtualHost "jitsi.localhost"
+    external_service_secret = "old-ext"
+    turncredentials_secret = "old-turn"
+EOF
+  update_prosody_turn_secret "$prosody" "new-turn-secret"
+  body=$(cat "$prosody")
+  case "$body" in
+    *'external_service_secret = "new-turn-secret";'*) ;;
+    *) echo "ERROR: fixture did not update external_service_secret without a semicolon" >&2; exit 1 ;;
+  esac
+  case "$body" in
+    *'turncredentials_secret = "new-turn-secret";'*) ;;
+    *) echo "ERROR: fixture did not update turncredentials_secret without a semicolon" >&2; exit 1 ;;
+  esac
+  case "$body" in
+    *'external_service_secret = "new-turn-secret";turncredentials_secret'*)
+      echo "ERROR: fixture glued Prosody TURN keys onto one line" >&2
+      exit 1
+      ;;
+  esac
+
+  # Colon-style HOCON blocks (xmpp: { client: { ... }).
+  cat > "$jicofo" <<'EOF'
+jicofo: {
+  xmpp: {
+    client: {
+      password: "old-focus"
+    }
+  }
+}
+authentication: {
+  password: "do-not-touch-focus"
+}
+EOF
+  replace_hocon_path "$jicofo" "jicofo.xmpp.client.password" "new-focus"
+  body=$(cat "$jicofo")
+  case "$body" in
+    *'password: "new-focus"'*) ;;
+    *) echo "ERROR: fixture did not update colon-style jicofo password" >&2; exit 1 ;;
+  esac
+  case "$body" in
+    *'password: "do-not-touch-focus"'*) ;;
+    *) echo "ERROR: fixture rewrote colon-style password outside xmpp.client" >&2; exit 1 ;;
+  esac
+
+  echo "Jitsi rotate config fixtures ok"
+}
+
+if [ "$SELF_TEST" -eq 1 ]; then
+  run_config_fixtures
+  exit 0
+fi
 
 echo "Rotating Jitsi instance secrets for ${HOSTNAME}"
 
@@ -357,6 +533,7 @@ prosodyctl mod_roster_command subscribe "focus.${HOSTNAME}" "focus@${AUTH_HOST}"
 if [ -n "$OLD_HOST" ] && [ "$OLD_HOST" != "$HOSTNAME" ]; then
   unregister_account focus "auth.${OLD_HOST}"
   unregister_account jvb "auth.${OLD_HOST}"
+  remove_host_data "auth.${OLD_HOST}"
 fi
 
 restart_jitsi_stack
