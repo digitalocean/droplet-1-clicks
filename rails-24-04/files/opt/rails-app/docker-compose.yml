@@ -16,8 +16,7 @@ services:
 
   web:
     build: .
-    ports:
-      - "3000:3000"
+    # No host publish for 3000 — nginx reaches web:3000 on the compose network (MP-9247)
     environment:
       RAILS_ENV: ${RAILS_ENV}
       SECRET_KEY_BASE: ${SECRET_KEY_BASE}

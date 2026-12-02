@@ -8,8 +8,13 @@ cat <<EOF
 
 Welcome to DigitalOcean's 1-Click Dokku Droplet.
 To keep this Droplet secure, the UFW firewall is enabled.
-All ports are BLOCKED except 22 (SSH), 80 (HTTP), 443 (HTTPS),
-2375 (Docker) and 2376 (Docker).
+All ports are BLOCKED except 22 (SSH), 80 (HTTP), and 443 (HTTPS).
+
+Docker-published ports (-p / ports:) are filtered by UFW via DOCKER-USER.
+To expose an extra container port publicly, allow the *container* port with:
+  ufw route allow proto tcp from any to any port <container-port>
+Or bind to localhost only: -p 127.0.0.1:<host>:<container>
+A DigitalOcean Cloud Firewall is also recommended for defense in depth.
 
 In a web browser, you can view:
  * The Dokku 1-Click Quickstart guide: https://do.co/3nzKhrp#start

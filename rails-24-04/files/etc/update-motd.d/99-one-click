@@ -15,11 +15,12 @@ This Droplet includes:
   * Nginx reverse proxy with SSL-ready configuration
   * Automatic application startup via systemd
 
-The "ufw" firewall is enabled. All ports except for 22, 80, 443, and 3000 are BLOCKED.
+The "ufw" firewall is enabled. All ports except for 22, 80, and 443 are BLOCKED.
+Docker-published ports are filtered by UFW via DOCKER-USER. Rails is served
+through nginx on 80/443 (port 3000 is not exposed on the host).
 
 Your Rails application is running and accessible at:
     Public URL: http://${myip}
-    Direct Access: http://${myip}:3000
 
 Application Management:
     Start:   /opt/rails-app/start.sh

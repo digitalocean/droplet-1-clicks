@@ -48,15 +48,15 @@ if ! grep -q 'setup-github-runner.sh' /root/.bashrc 2>/dev/null; then
   cat /etc/github-runner-bashrc.snippet >> /root/.bashrc
 fi
 
-# SSH-only UFW. Keep Docker forward policy so container networking works;
-# do not open Docker API ports 2375/2376.
+# SSH-only UFW. DOCKER-USER (ufw-docker) filters published ports without
+# DEFAULT_FORWARD_POLICY=ACCEPT or opening Docker API ports 2375/2376 (MP-9247).
 ufw --force reset
-sed -e 's|DEFAULT_FORWARD_POLICY=.*|DEFAULT_FORWARD_POLICY="ACCEPT"|g' \
-    -i /etc/default/ufw
+sh /var/lib/digitalocean/install-ufw-docker-user.sh
 ufw default deny incoming
 ufw default allow outgoing
 ufw limit ssh
 ufw --force enable
+ufw reload || true
 
 # Enable the unit (starts only after registration creates .runner)
 systemctl daemon-reload

@@ -1,10 +1,13 @@
 #!/bin/sh
 set -eu
 
-# open port for clients
+# Open WebUI publishes host 3000 -> container 8080 (MP-9247: DOCKER-USER + route)
+sh /var/lib/digitalocean/install-ufw-docker-user.sh
 ufw allow 3000
+ufw route allow proto tcp from any to any port 8080 comment 'Open WebUI'
 ufw limit ssh/tcp
 ufw --force enable
+ufw reload || true
 
 OPEN_WEBUI_IMAGE="ghcr.io/open-webui/open-webui:v${application_version}"
 

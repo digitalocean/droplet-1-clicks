@@ -59,6 +59,9 @@ Security & Firewall:
     - 8000 (Coolify Web Interface)
     - 6001 (Coolify Realtime)
     - 6002 (Coolify Soketi)
+  Docker-published ports are filtered by UFW via DOCKER-USER.
+  Extra container publishes need: ufw route allow proto tcp from any to any port <container-port>
+  Or bind localhost (-p 127.0.0.1:...) / use a Cloud Firewall.
 
 Next Steps:
   1. Set up your admin account at http://$myip:8000

@@ -39,11 +39,15 @@ verify_nginx_image() {
     echo "Nginx ${actual} meets minimum ${MIN_NGINX_VERSION}"
 }
 
-# Configure firewall for Rails application - but don't enable during build
-ufw allow 3000
+# Configure firewall for Rails application - but don't enable during build.
+# MP-9247: DOCKER-USER filters published ports; nginx container serves 80/443.
+# Port 3000 is not published on the host (compose network only).
+sh /var/lib/digitalocean/install-ufw-docker-user.sh
 ufw allow 80
 ufw allow 443
 ufw allow 22/tcp
+ufw route allow proto tcp from any to any port 80 comment 'Rails nginx HTTP'
+ufw route allow proto tcp from any to any port 443 comment 'Rails nginx HTTPS'
 ufw limit ssh/tcp
 # Don't enable UFW during build to avoid SSH lockout
 # UFW will be enabled on first boot via systemd service

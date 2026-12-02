@@ -7,12 +7,15 @@ set -e
 
 echo "Starting Strapi installation..."
 
-# Configure UFW firewall
+# Configure UFW firewall (MP-9247: DOCKER-USER; compose maps host 80 -> container 1337)
 echo "Configuring firewall..."
+sh /var/lib/digitalocean/install-ufw-docker-user.sh
 ufw allow 80/tcp
 ufw allow 443/tcp
+ufw route allow proto tcp from any to any port 1337 comment 'Strapi'
 ufw limit ssh/tcp
 ufw --force enable
+ufw reload || true
 
 # Enable Docker service
 echo "Enabling Docker service..."

@@ -1,11 +1,15 @@
 #!/bin/sh
 set -eu
 
-# open port for clients
+# Open ports for clients (MP-9247: DOCKER-USER + route for published 80/443)
+sh /var/lib/digitalocean/install-ufw-docker-user.sh
 ufw allow 80
 ufw allow 443
+ufw route allow proto tcp from any to any port 80 comment 'Campfire HTTP'
+ufw route allow proto tcp from any to any port 443 comment 'Campfire HTTPS'
 ufw limit ssh/tcp
 ufw --force enable
+ufw reload || true
 
 cat > /opt/ensure-campfire-ruby.sh << 'ENSURE_EOF'
 #!/bin/sh

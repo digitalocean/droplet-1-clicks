@@ -3,12 +3,15 @@
 # Get the application version from environment variable (set by Packer)
 CONDUKTOR_VERSION="${application_version:-1.39.0}"
 
-# Configure firewall
+# Configure firewall (MP-9247: DOCKER-USER + route for published console port)
+sh /var/lib/digitalocean/install-ufw-docker-user.sh
 ufw allow 8080
 ufw allow 80
 ufw allow 443
+ufw route allow proto tcp from any to any port 8080 comment 'Conduktor Console'
 ufw limit ssh/tcp
 ufw --force enable
+ufw reload || true
 
 # Ensure Docker is enabled and started
 systemctl enable docker

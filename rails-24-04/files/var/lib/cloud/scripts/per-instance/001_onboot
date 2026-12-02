@@ -11,6 +11,7 @@ echo "==================================="
 # Enable firewall now that we're in the actual droplet (not Packer build)
 echo "Enabling UFW firewall..."
 ufw --force enable
+ufw reload || true
 
 # Start Docker service
 echo "Starting Docker service..."
