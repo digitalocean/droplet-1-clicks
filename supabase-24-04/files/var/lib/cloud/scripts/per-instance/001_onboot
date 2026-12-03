@@ -99,10 +99,32 @@ unlink /etc/nginx/sites-enabled/default 2>/dev/null || true
 systemctl restart nginx
 
 chmod +x /var/lib/digitalocean/setup-dbaas.sh
-# On DBaaS failure setup-dbaas exits 1 after writing SUPABASE_DBAAS=failed for MOTD.
+# DBaaS failure writes SUPABASE_DBAAS=failed for MOTD.
+# Continue to Compose only when local db is still present (pre-rewire failure such as
+# Trusted Sources timeout). After db is stripped, a half-wired Managed DB path must
+# not compose_up — that leaves a permanent nginx→Kong 502.
+set +e
 /var/lib/digitalocean/setup-dbaas.sh
+setup_dbaas_rc=$?
+set -e
+if [ "${setup_dbaas_rc}" -ne 0 ]; then
+  if grep -qE '^  db:' "${COMPOSE_DIR}/docker-compose.yml"; then
+    echo "WARNING: setup-dbaas.sh exited ${setup_dbaas_rc}; local db still present — starting Compose (see MOTD / Trusted Sources)" >&2
+  else
+    echo "ERROR: setup-dbaas.sh exited ${setup_dbaas_rc} after removing local db; refusing half-wired Compose" >&2
+    echo "ERROR: Fix Trusted Sources / see logs, then re-run: /var/lib/digitalocean/setup-dbaas.sh" >&2
+    exit 1
+  fi
+fi
 
-COMPOSE_ARGS=(-f docker-compose.yml)
+# MP-9240: always apply localhost port binds (must precede optional dbaas overlay).
+# Pass override explicitly: Compose does not auto-load override.yml when -f is used.
+PORTS_OVERRIDE="${COMPOSE_DIR}/docker-compose.override.yml"
+if [ ! -f "${PORTS_OVERRIDE}" ]; then
+  echo "ERROR: missing ${PORTS_OVERRIDE} (UFW bypass mitigation)" >&2
+  exit 1
+fi
+COMPOSE_ARGS=(-f docker-compose.yml -f docker-compose.override.yml)
 if [ -f docker-compose.dbaas.yml ]; then
   COMPOSE_ARGS+=(-f docker-compose.dbaas.yml)
 fi
@@ -127,18 +149,56 @@ compose_up_with_retry() {
   return 1
 }
 
-compose_up_with_retry
+wait_for_kong_http() {
+  local port="$1"
+  local attempt
+  for attempt in $(seq 1 60); do
+    if curl -sI --max-time 3 "http://127.0.0.1:${port}/" >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 5
+  done
+  return 1
+}
+
+if ! compose_up_with_retry; then
+  echo "ERROR: Compose failed to start; Studio will 502 until the stack is up" >&2
+  if [ -f /root/.digitalocean_dbaas_credentials ]; then
+    echo "ERROR: After fixing Managed DB Trusted Sources, re-run:" >&2
+    echo "ERROR:   /var/lib/digitalocean/setup-dbaas.sh" >&2
+  else
+    echo "ERROR: Re-run:" >&2
+    echo "ERROR:   cd ${COMPOSE_DIR} && docker compose ${COMPOSE_ARGS[*]} up -d" >&2
+  fi
+  exit 1
+fi
 
 chmod 600 "${ENV_FILE}" "${PASSWORDS_FILE}" /var/log/one_click_setup.log
+
+KONG_HTTPS_PORT="$(sed -n 's/^KONG_HTTPS_PORT=//p' "${ENV_FILE}" | tail -n1)"
+KONG_HTTPS_PORT="${KONG_HTTPS_PORT:-8443}"
+KONG_HTTP_PORT="$(sed -n 's/^KONG_HTTP_PORT=//p' "${ENV_FILE}" | tail -n1)"
+KONG_HTTP_PORT="${KONG_HTTP_PORT:-8000}"
+
+# Kong/Studio can lag after compose up (especially Managed DB). Wait before ALPN.
+# Soft-exit only for DBaaS (Trusted Sources / remote DB lag); local DB must fail hard
+# so CVE-2026-123007 ALPN checks still gate first boot (PR #497).
+if ! wait_for_kong_http "${KONG_HTTP_PORT}"; then
+  echo "ERROR: Kong not reachable on 127.0.0.1:${KONG_HTTP_PORT} after wait" >&2
+  echo "ERROR: Check: docker compose ${COMPOSE_ARGS[*]} ps" >&2
+  if [ -f /root/.digitalocean_dbaas_credentials ]; then
+    echo "WARNING: Managed DB path — Studio may 502 until Trusted Sources allow this Droplet" >&2
+    echo "WARNING: Then re-run: /var/lib/digitalocean/setup-dbaas.sh" >&2
+    exit 0
+  fi
+  echo "ERROR: Local DB path — Kong must be up for CVE-2026-123007 ALPN checks" >&2
+  exit 1
+fi
 
 # First-boot regression: public Kong must not offer HTTP/2 (TLS ALPN h2 or h2c on :8000).
 if [ -f /var/lib/digitalocean/nginx2root-alpn-check.sh ]; then
   # shellcheck source=/dev/null
   . /var/lib/digitalocean/nginx2root-alpn-check.sh
-  KONG_HTTPS_PORT="$(sed -n 's/^KONG_HTTPS_PORT=//p' "${ENV_FILE}" | tail -n1)"
-  KONG_HTTPS_PORT="${KONG_HTTPS_PORT:-8443}"
-  KONG_HTTP_PORT="$(sed -n 's/^KONG_HTTP_PORT=//p' "${ENV_FILE}" | tail -n1)"
-  KONG_HTTP_PORT="${KONG_HTTP_PORT:-8000}"
   if ! assert_alpn_no_h2 "Kong HTTPS" 127.0.0.1 "${KONG_HTTPS_PORT}"; then
     echo "ERROR: CVE-2026-123007 mitigation failed (Kong still offers HTTP/2)" >&2
     exit 1
