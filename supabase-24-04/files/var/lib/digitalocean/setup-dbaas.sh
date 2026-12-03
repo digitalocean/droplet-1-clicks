@@ -5,10 +5,10 @@
 # When DBaaS credentials are present:
 #   - Wait until Managed Postgres is reachable (abort on timeout)
 #   - Point Supabase .env at Managed Postgres
-#   - Remove only the local db service from compose (keep vector)
+#   - Remove only the local db service from compose
 #   - Fail-fast bootstrap of required roles/schemas/_supabase
 #   - Apply local-parity init SQL where Managed PG allows
-#   - Enable TLS for analytics/auth/storage/realtime against Managed Postgres
+#   - Enable TLS for auth/storage/realtime (and analytics/Logflare when present)
 # When absent, keep the local db container (default).
 
 set -euo pipefail
@@ -160,7 +160,7 @@ if [ -f "${DBAAS_FILE}" ] && [ "$(sed -n "s/^db_protocol=\"\(.*\)\"$/\1/p" "${DB
       echo -e "\nERROR: Timed out waiting for Managed Postgres at ${PG_HOST}:${PG_PORT}." >&2
       echo "ERROR: Refusing to rewire Supabase to an unreachable database." >&2
       echo "ERROR: Add this Droplet's public IP under the database Trusted Sources," >&2
-      echo "ERROR: then re-run: /var/lib/digitalocean/setup-dbaas.sh && cd /srv/supabase/supabase/docker && docker compose -f docker-compose.yml -f docker-compose.dbaas.yml up -d" >&2
+      echo "ERROR: then re-run: /var/lib/digitalocean/setup-dbaas.sh" >&2
       dbaas_die "Timed out waiting for Managed Postgres — check Trusted Sources"
     fi
     printf .
@@ -379,41 +379,72 @@ SQL
     fi
   fi
 
-  # Logflare only enables DB SSL when DB_SSL=true AND client cert PEMs exist.
-  # DO Managed Postgres uses server TLS without client certs.
+  # Upstream self-host compose dropped analytics/Logflare (gone in v1.26.08+).
+  # Only patch/overlay analytics when the base compose still defines that service;
+  # inventing a bare analytics: block yields:
+  #   service "analytics" has neither an image nor a build context
+  HAS_ANALYTICS=0
+  if grep -qE '^  analytics:' "${COMPOSE_FILE}"; then
+    HAS_ANALYTICS=1
+  fi
+
   ANALYTICS_VOL="${COMPOSE_DIR}/volumes/analytics"
   RUNTIME_EXS="${ANALYTICS_VOL}/runtime.exs"
   VERSION_FILE="${ANALYTICS_VOL}/logflare_version"
   PREPARE="/var/lib/digitalocean/prepare-logflare-ssl.sh"
+  LOGFLARE_VER=""
 
-  if [ ! -x "${PREPARE}" ]; then
-    dbaas_die "missing ${PREPARE}"
-  fi
-  if ! "${PREPARE}" "${COMPOSE_DIR}"; then
-    dbaas_die "Failed to prepare Logflare SSL patch for Managed Postgres — analytics would block Studio/Kong"
-  fi
-  if [ ! -f "${RUNTIME_EXS}" ]; then
-    dbaas_die "Logflare runtime.exs missing after prepare step"
+  if [ "${HAS_ANALYTICS}" -eq 1 ]; then
+    # Logflare only enables DB SSL when DB_SSL=true AND client cert PEMs exist.
+    # DO Managed Postgres uses server TLS without client certs.
+    if [ ! -x "${PREPARE}" ]; then
+      dbaas_die "missing ${PREPARE}"
+    fi
+    if ! "${PREPARE}" "${COMPOSE_DIR}"; then
+      dbaas_die "Failed to prepare Logflare SSL patch for Managed Postgres — analytics would block Studio/Kong"
+    fi
+    if [ ! -f "${RUNTIME_EXS}" ]; then
+      dbaas_die "Logflare runtime.exs missing after prepare step"
+    fi
+
+    # Match top-level analytics service only (not nested depends_on: analytics:).
+    LOGFLARE_IMAGE=$(awk '
+      /^[[:space:]]{2}analytics:[[:space:]]*$/ { f=1; next }
+      f && /^[[:space:]]{2}[a-zA-Z0-9_]+:/ { f=0 }
+      f && /^[[:space:]]+image:[[:space:]]*/ { print $2; exit }
+    ' "${COMPOSE_FILE}")
+    LOGFLARE_IMAGE="${LOGFLARE_IMAGE:-supabase/logflare:1.36.1}"
+    LOGFLARE_VER="${LOGFLARE_IMAGE##*:}"
+    if [ -f "${VERSION_FILE}" ]; then
+      LOGFLARE_VER=$(tr -d '[:space:]' < "${VERSION_FILE}")
+    fi
+  else
+    echo "NOTE: no analytics service in ${COMPOSE_FILE}; skipping Logflare SSL overlay"
   fi
 
-  # Match top-level analytics service only (not nested depends_on: analytics:).
-  LOGFLARE_IMAGE=$(awk '
-    /^[[:space:]]{2}analytics:[[:space:]]*$/ { f=1; next }
-    f && /^[[:space:]]{2}[a-zA-Z0-9_]+:/ { f=0 }
-    f && /^[[:space:]]+image:[[:space:]]*/ { print $2; exit }
-  ' "${COMPOSE_FILE}")
-  LOGFLARE_IMAGE="${LOGFLARE_IMAGE:-supabase/logflare:1.36.1}"
-  LOGFLARE_VER="${LOGFLARE_IMAGE##*:}"
-  if [ -f "${VERSION_FILE}" ]; then
-    LOGFLARE_VER=$(tr -d '[:space:]' < "${VERSION_FILE}")
+  # Studio concatenates POSTGRES_PASSWORD into a URL without encoding. URI-encode
+  # for Studio only (other services use raw POSTGRES_PASSWORD / their own drivers).
+  if command -v jq >/dev/null 2>&1; then
+    PG_PASS_ENC=$(jq -nr --arg p "${PG_PASS}" '$p|@uri')
+  elif command -v python3 >/dev/null 2>&1; then
+    PG_PASS_ENC=$(python3 -c 'import urllib.parse,sys; print(urllib.parse.quote(sys.argv[1], safe=""))' "${PG_PASS}")
+  else
+    dbaas_die "jq or python3 required to URI-encode DB password for Studio connection strings"
   fi
+  update_env_var STUDIO_POSTGRES_PASSWORD_URI "${PG_PASS_ENC}"
 
   # SSL / TLS for services that talk to Managed Postgres outside URL query params.
   # Cap per-service pools so the stack fits small Managed DB plans.
   # Studio must not wait on analytics healthy — otherwise Logflare issues hide Studio.
   # Storage: TLS via compose DATABASE_URL ?sslmode=require (patched above) — do not use
   # NODE_TLS_REJECT_UNAUTHORIZED (process-wide disable).
-  cat > "${COMPOSE_DIR}/docker-compose.dbaas.yml" <<EOF
+  #
+  # Studio (v1.26.08) builds meta connection strings without sslmode and has no
+  # POSTGRES_SSL env yet. Appending ?sslmode=require via POSTGRES_DB makes
+  # getConnectionString() produce a TLS URL so Table Editor works on Managed PG.
+  # Without this, meta errors lack formattedError and Studio shows a Zod 502-like UI error.
+  {
+    cat <<EOF
 services:
   realtime:
     environment:
@@ -421,16 +452,12 @@ services:
   meta:
     environment:
       PGSSLMODE: require
+      PG_META_DB_SSL_MODE: require
+      # doadmin often cannot ALTER ROLE postgres on Managed PG; use bootstrap role.
+      PG_META_DB_USER: supabase_admin
   rest:
     environment:
       PGRST_DB_POOL: "5"
-  analytics:
-    environment:
-      DB_SSL: "true"
-      PGSSLMODE: require
-      DB_POOL_SIZE: "3"
-    volumes:
-      - ./volumes/analytics/runtime.exs:/opt/app/rel/logflare/releases/${LOGFLARE_VER}/runtime.exs:ro
   storage:
     environment:
       PGSSLMODE: require
@@ -438,18 +465,40 @@ services:
     environment:
       GOTRUE_DB_SSLMODE: require
       GOTRUE_DB_MAX_POOL_SIZE: "5"
+EOF
+    if [ "${HAS_ANALYTICS}" -eq 1 ]; then
+      cat <<EOF
+  analytics:
+    environment:
+      DB_SSL: "true"
+      PGSSLMODE: require
+      DB_POOL_SIZE: "3"
+    volumes:
+      - ./volumes/analytics/runtime.exs:/opt/app/rel/logflare/releases/${LOGFLARE_VER}/runtime.exs:ro
+EOF
+    fi
+    # Single studio service block (duplicate keys in one YAML file are unsafe).
+    # Upstream compose hardcodes POSTGRES_USER_READ_WRITE=postgres; on Managed PG
+    # that role's password is often immutable for doadmin → Studio auth failures.
+    # READ_ONLY defaults to supabase_read_only_user (not bootstrapped on DBaaS).
+    cat <<EOF
   studio:
+    environment:
+      POSTGRES_DB: \${POSTGRES_DB}?sslmode=require
+      POSTGRES_USER_READ_WRITE: supabase_admin
+      POSTGRES_USER_READ_ONLY: supabase_admin
+      POSTGRES_PASSWORD: \${STUDIO_POSTGRES_PASSWORD_URI}
+EOF
+    if [ "${HAS_ANALYTICS}" -eq 1 ]; then
+      cat <<EOF
     depends_on:
       analytics:
         condition: service_started
 EOF
+    fi
+  } > "${COMPOSE_DIR}/docker-compose.dbaas.yml"
 
   # Persist credentials for MOTD / operators (idempotent upserts)
-  if command -v jq >/dev/null 2>&1; then
-    PG_PASS_ENC=$(jq -nr --arg p "${PG_PASS}" '$p|@uri')
-  else
-    PG_PASS_ENC="${PG_PASS}"
-  fi
   DATABASE_URL="postgresql://${PG_USER}:${PG_PASS_ENC}@${PG_HOST}:${PG_PORT}/${PG_DB}?sslmode=require"
 
   mark_dbaas_status true
@@ -465,6 +514,22 @@ EOF
   else
     sed -i "/^DATABASE_URL=/d" /etc/environment
     echo "DATABASE_URL=$(shell_quote "${DATABASE_URL}")" >> /etc/environment
+  fi
+
+  # Start (or recreate) the stack here so Trusted-Sources recovery is one command:
+  #   /var/lib/digitalocean/setup-dbaas.sh
+  # First-boot onboot also compose-ups; this makes manual re-runs bring Studio online.
+  COMPOSE_UP_ARGS=(-f docker-compose.yml)
+  if [ ! -f "${COMPOSE_DIR}/docker-compose.override.yml" ]; then
+    dbaas_die "missing ${COMPOSE_DIR}/docker-compose.override.yml (MP-9240 localhost binds)"
+  fi
+  COMPOSE_UP_ARGS+=(-f docker-compose.override.yml)
+  COMPOSE_UP_ARGS+=(-f docker-compose.dbaas.yml)
+  # --force-recreate: .env POSTGRES_* changes are invisible to already-running
+  # containers; without recreate Studio/meta keep host "db" and Table Editor fails.
+  echo "Starting Supabase Compose against Managed Postgres..."
+  if ! (cd "${COMPOSE_DIR}" && docker compose "${COMPOSE_UP_ARGS[@]}" up -d --force-recreate); then
+    dbaas_die "Managed DB configured but docker compose ${COMPOSE_UP_ARGS[*]} up -d --force-recreate failed — check logs"
   fi
 
   trap - ERR

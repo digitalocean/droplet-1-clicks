@@ -45,7 +45,7 @@ During first-boot setup, the Droplet automatically:
 1. Waits for the PostgreSQL cluster to become available (up to a few minutes)
 2. Points Supabase `.env` / Compose at Managed Postgres (and disables the local `db` container)
 3. Bootstraps Supabase roles and schemas on the managed database (`auth`, `storage`, `_supabase`, etc.)
-4. Enables TLS for analytics/auth/storage/realtime (`docker-compose.dbaas.yml`; Logflare SSL runtime is patched at image build and verified on first boot)
+4. Enables TLS for auth/storage/realtime via `docker-compose.dbaas.yml` (analytics/Logflare overlay only when that service still exists upstream)
 5. Saves connection details in `/root/.digitalocean_passwords` and `DATABASE_URL` in `/etc/environment`
 
 Required roles/schemas (`supabase_admin`, `authenticator`, `auth`/`storage`, `_supabase` / `_analytics` / `_supavisor`, JWT settings) are created with **fail-fast** checks. Optional `webhooks.sql` (needs `pg_net`) is best-effort.
@@ -60,9 +60,9 @@ If the Droplet cannot reach Managed Postgres within ~5 minutes on first boot, DB
 
 ```bash
 /var/lib/digitalocean/setup-dbaas.sh
-cd /srv/supabase/supabase/docker
-docker compose -f docker-compose.yml -f docker-compose.dbaas.yml up -d
 ```
+
+That script rewires Supabase to Managed Postgres and runs `docker compose … up -d` (including `docker-compose.override.yml`). Kong (`8000`/`8443`) and the pooler stay on `127.0.0.1` via that override (MP-9240). Bare `docker compose up -d` auto-loads it; when using `-f` yourself, always list `docker-compose.override.yml` too. Nginx on 80/443 remains the public entrypoint.
 
 ### Connection limits
 
@@ -70,7 +70,7 @@ DigitalOcean Managed Postgres allows about **25 connections per 1GB RAM** (minus
 
 ### TLS to Managed Postgres
 
-Compose connection URLs are patched with `sslmode=require`. Auth/Realtime/Meta/Analytics use service SSL flags (`GOTRUE_DB_SSLMODE`, `DB_SSL`, `PGSSLMODE`). Storage relies on the same `DATABASE_URL` SSL query param (and `PGSSLMODE=require` in the DBaaS overlay) — **not** `NODE_TLS_REJECT_UNAUTHORIZED=0`, which would disable TLS verification process-wide for the Storage container.
+Compose connection URLs are patched with `sslmode=require`. Auth/Realtime/Meta use service SSL flags (`GOTRUE_DB_SSLMODE`, `DB_SSL`, `PGSSLMODE` / `PG_META_DB_SSL_MODE`). Studio has no `POSTGRES_SSL` in this pin, so the DBaaS overlay sets Studio `POSTGRES_DB=${POSTGRES_DB}?sslmode=require`, uses `supabase_admin` for read/write and read-only, and injects a URI-encoded `POSTGRES_PASSWORD` (`STUDIO_POSTGRES_PASSWORD_URI`) because Studio does not encode passwords in connection strings. `setup-dbaas.sh` runs `docker compose … up -d --force-recreate` so running containers pick up the rewritten env (brief outage on re-run). Storage relies on the same `DATABASE_URL` SSL query param — **not** `NODE_TLS_REJECT_UNAUTHORIZED=0`.
 
 ### Modifying database settings later
 

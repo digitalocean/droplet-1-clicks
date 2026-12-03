@@ -8,9 +8,9 @@ Deploy self-hosted Supabase on Ubuntu 24.04 with Docker Compose and Nginx. Supab
 - **Docker Engine** and **Docker Compose plugin**
 - **Supabase** (pinned release from the image build, currently `v1.26.08`) — Studio, Kong, Auth, PostgREST, Realtime, Storage, and related services
 - **PostgreSQL** via the Supabase `db` container (`supabase/postgres`), or DigitalOcean Managed PostgreSQL when **Add a Database** is selected
-- **Nginx** reverse proxy from nginx.org mainline (≥1.31.9; ports 80/443 → Kong on `localhost:8000`; TLS without HTTP/2)
+- **Nginx** reverse proxy from nginx.org mainline (≥1.31.9; ports 80/443 → Kong on `127.0.0.1:8000`; TLS without HTTP/2)
 - **Certbot** (Snap) for optional custom-domain TLS
-- **UFW** — SSH, HTTP, and HTTPS
+- **UFW** — SSH, HTTP, and HTTPS (public surface). Kong (`8000`/`8443`) and Supavisor/pooler are published on `127.0.0.1` only so they do not bypass UFW via Docker
 - **postgresql-client** — used on first boot when a Managed Database is attached
 
 ## System Requirements
@@ -52,15 +52,17 @@ Domain and TLS setup is manual (not prompted on every login). When ready, run:
 
 Supabase runs as Docker Compose services under `/srv/supabase/supabase/docker`.
 
-| Action | Command |
-|--------|---------|
-| Start | `cd /srv/supabase/supabase/docker && docker compose up -d` (add `-f docker-compose.dbaas.yml` when Managed DB is in use) |
-| Stop | `cd /srv/supabase/supabase/docker && docker compose down` |
-| Restart | `cd /srv/supabase/supabase/docker && docker compose restart` |
-| Status | `cd /srv/supabase/supabase/docker && docker compose ps` |
-| Logs | `cd /srv/supabase/supabase/docker && docker compose logs -f` |
-| Update | Pin/bump `application_version` in a new image build, or follow [Supabase self-hosting update docs](https://supabase.com/docs/guides/self-hosting/docker) then `docker compose pull && docker compose up -d` |
-| Domain TLS | `/var/supabase/supabase-setup.sh` |
+`docker-compose.override.yml` binds Kong/pooler to `127.0.0.1` and is **auto-loaded** by bare `docker compose …` commands. If you pass `-f`, Compose skips auto-override — always include `-f docker-compose.override.yml`, and add `-f docker-compose.dbaas.yml` when Managed DB is in use. Do not delete the override file.
+
+| Action | Local DB | Managed DB (DBaaS) |
+|--------|----------|--------------------|
+| Start | `cd /srv/supabase/supabase/docker && docker compose up -d` | `cd /srv/supabase/supabase/docker && docker compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.dbaas.yml up -d` |
+| Stop | `cd /srv/supabase/supabase/docker && docker compose down` | `cd /srv/supabase/supabase/docker && docker compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.dbaas.yml down` |
+| Restart | `cd /srv/supabase/supabase/docker && docker compose restart` | `cd /srv/supabase/supabase/docker && docker compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.dbaas.yml restart` |
+| Status | `cd /srv/supabase/supabase/docker && docker compose ps` | `cd /srv/supabase/supabase/docker && docker compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.dbaas.yml ps` |
+| Logs | `cd /srv/supabase/supabase/docker && docker compose logs -f` | `cd /srv/supabase/supabase/docker && docker compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.dbaas.yml logs -f` |
+| Update | `docker compose pull && docker compose up -d` (from compose dir; or bump `application_version` in a new image) | Same `-f` list as Start (DBaaS), then `pull` / `up -d` |
+| Domain TLS | `/var/supabase/supabase-setup.sh` | `/var/supabase/supabase-setup.sh` |
 
 Nginx: `systemctl {start|stop|restart|status} nginx`
 
@@ -80,15 +82,23 @@ When creating the Droplet, select **Add a Database** to provision Managed Postgr
 On first boot the Droplet:
 
 1. Waits for the managed cluster (up to a few minutes) and **aborts** if unreachable (e.g. Trusted Sources)
-2. Points Supabase at Managed Postgres and removes only the local `db` service (keeps `vector`)
-3. Fail-fast bootstraps required roles/schemas (`auth`, `storage`, `_supabase`, etc.) and TLS for analytics/auth/storage
+2. Points Supabase at Managed Postgres and removes only the local `db` service
+3. Fail-fast bootstraps required roles/schemas (`auth`, `storage`, `_supabase`, etc.) and TLS for auth/storage/realtime
 4. Saves connection details to `/root/.digitalocean_passwords` and `DATABASE_URL` in `/etc/environment`
 
-Add the Droplet IP under the database cluster’s **Trusted Sources** in the [control panel](https://cloud.digitalocean.com/databases). If the DB is unreachable on first boot, DBaaS setup aborts instead of starting a broken stack — see `/var/log/one_click_setup.log`, then re-run `/var/lib/digitalocean/setup-dbaas.sh` and `docker compose … up -d`.
+Add the Droplet IP under the database cluster’s **Trusted Sources** in the [control panel](https://cloud.digitalocean.com/databases) **before or right after create**. If the DB is unreachable on first boot, DBaaS setup fails (MOTD shows `SUPABASE_DBAAS=failed`) and Studio can return **502** until you fix Trusted Sources and re-run:
+
+```bash
+/var/lib/digitalocean/setup-dbaas.sh
+```
+
+That script rewires Supabase and runs `docker compose … up -d --force-recreate` (brief service restart so containers pick up new `POSTGRES_*` env). See `/var/log/one_click_setup.log` for details.
 
 Prefer a **2GB+** Managed Database. Small plans (~25 connections/GB) can be exhausted by the Supabase stack; this 1-Click lowers pool sizes on DBaaS first boot. If you see `remaining connection slots are reserved…`, resize the DB or reduce `POOLER_DEFAULT_POOL_SIZE` in `/srv/supabase/supabase/docker/.env` and restart Compose.
 
 Storage talks to Managed Postgres over TLS via `DATABASE_URL?sslmode=require` (and `PGSSLMODE=require`); this image does **not** set `NODE_TLS_REJECT_UNAUTHORIZED=0`.
+
+**Studio / Table Editor on Managed PG:** this pin’s Studio builds meta connection strings without `POSTGRES_SSL`, and upstream defaults the DB user to `postgres` (password often unsettable by `doadmin`). The DBaaS overlay sets Studio `POSTGRES_DB=${POSTGRES_DB}?sslmode=require`, `POSTGRES_USER_READ_WRITE` / `POSTGRES_USER_READ_ONLY` to `supabase_admin`, and `POSTGRES_PASSWORD` to a URI-encoded copy (`STUDIO_POSTGRES_PASSWORD_URI`) so Table Editor can authenticate over TLS.
 
 ## Marketplace release note (Vendor Portal)
 
@@ -105,6 +115,8 @@ Without that checkbox, `/root/.digitalocean_dbaas_credentials` is never injected
 
 - Change the Studio dashboard password after first login if needed (value in `/root/.digitalocean_passwords`)
 - Prefer restricting SSH (and optionally HTTP/HTTPS) with a Cloud Firewall
+- Public entry is nginx on **80/443**. Kong (`8000`/`8443`) and Supavisor/pooler (`5432` / `6543`) are bound to **127.0.0.1** via `docker-compose.override.yml` so Docker publish does not bypass UFW. (Pooler host `5432` is fixed; Managed DB uses its own `POSTGRES_PORT` in `.env` for the remote connection.)
+- To expose the pooler deliberately: add a Cloud Firewall rule for the pooler port, edit `/srv/supabase/supabase/docker/docker-compose.override.yml` to publish on `0.0.0.0` (or a specific interface) instead of `127.0.0.1`, then recreate with the matching compose command from the table above
 - For production, configure a custom domain and TLS via `/var/supabase/supabase-setup.sh` (HTTPS is HTTP/1.1 only; Kong TLS on `:8443` also has HTTP/2 disabled for CVE-2026-123007)
 - Rotate default JWT / API secrets in `/srv/supabase/supabase/docker/.env` for production use
 
