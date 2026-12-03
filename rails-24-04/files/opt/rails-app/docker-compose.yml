@@ -16,8 +16,6 @@ services:
 
   web:
     build: .
-    ports:
-      - "3000:3000"
     environment:
       RAILS_ENV: ${RAILS_ENV}
       SECRET_KEY_BASE: ${SECRET_KEY_BASE}

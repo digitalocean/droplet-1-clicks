@@ -27,4 +27,5 @@ openssl x509 -req -in $CERTS_DIR/client.csr -CA $CERTS_DIR/ca.cert -CAkey $CERTS
 # "-keypbe NONE -certpbe NONE -passout pass:" specifies an unencrypted archive
 openssl pkcs12 -export -out $CERTS_DIR/client.pfx -inkey $CERTS_DIR/client.key -in $CERTS_DIR/client.pem -keypbe NONE -certpbe NONE -passout pass:
 
-chmod 644 certs/*
+chmod 644 certs/*.cert certs/*.pem certs/*.csr certs/*.srl 2>/dev/null || true
+chmod 600 certs/*.key certs/*.pfx
