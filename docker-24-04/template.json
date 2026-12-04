@@ -4,7 +4,7 @@
     "image_name": "docker-24-04-snapshot-{{timestamp}}",
     "apt_packages": "apt-transport-https ca-certificates curl jq software-properties-common",
     "application_name": "Docker",
-    "application_version": "29.10.1",
+    "application_version": "latest",
     "docker_compose_version": ""
   },
   "sensitive-variables": [
