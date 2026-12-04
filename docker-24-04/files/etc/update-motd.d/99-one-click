@@ -22,11 +22,11 @@ A Cloud Firewall can also restrict access.
 
 * You can SSH to this Droplet in a terminal as root: ssh root@$myip
 
-* Docker is installed and configured per Docker's recommendations:
-  https://docs.docker.com/install/linux/docker-ce/ubuntu/
+* Docker Engine is installed and configured per Docker's recommendations:
+  https://docs.docker.com/engine/install/ubuntu/
 
 * Docker Compose is installed and configured per Docker's recommendations:
-  https://docs.docker.com/compose/install/#install-compose
+  https://docs.docker.com/compose/install/
 
 For help and more information, visit https://do.co/3j6j3po
 
