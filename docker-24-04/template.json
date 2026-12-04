@@ -1,10 +1,10 @@
 {
   "variables": {
     "do_api_token": "{{env `DIGITALOCEAN_API_TOKEN`}}",
-    "image_name": "docker-22-04-snapshot-{{timestamp}}",
-    "apt_packages": "apt-transport-https ca-certificates curl jq linux-image-extra-virtual software-properties-common ",
+    "image_name": "docker-24-04-snapshot-{{timestamp}}",
+    "apt_packages": "apt-transport-https ca-certificates curl jq software-properties-common",
     "application_name": "Docker",
-    "application_version": "23.0.6",
+    "application_version": "29.10.1",
     "docker_compose_version": ""
   },
   "sensitive-variables": [
@@ -14,7 +14,7 @@
     {
       "type": "digitalocean",
       "api_token": "{{user `do_api_token`}}",
-      "image": "ubuntu-22-04-x64",
+      "image": "ubuntu-24-04-x64",
       "region": "nyc3",
       "size": "s-1vcpu-1gb",
       "ssh_username": "root",
@@ -35,7 +35,7 @@
     },
     {
       "type": "file",
-      "source": "docker-22-04/files/etc/",
+      "source": "docker-24-04/files/etc/",
       "destination": "/etc/"
     },
     {
