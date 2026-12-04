@@ -10,10 +10,10 @@ First, install Packer. On a Mac:
 brew install packer
 ```
 
-Build from the repo root. Pass the PocketBase version with `-var application_version`, for example `0.40.6`:
+Build from the repo root. Pass the PocketBase version with `-var application_version`, for example `0.43.0`:
 
 ```
-packer build -var application_version=0.40.6 pocketbase-24-04/template.json
+packer build -var application_version=0.43.0 pocketbase-24-04/template.json
 ```
 
 Once complete, Packer has created a new snapshot in your account that you can use to create a Droplet running that version of PocketBase.
