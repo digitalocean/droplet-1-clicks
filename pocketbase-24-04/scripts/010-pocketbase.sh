@@ -13,7 +13,8 @@ useradd --system --shell /usr/sbin/nologin --home /opt/pocketbase pocketbase
 
 mkdir -p /opt/pocketbase
 cd /opt/pocketbase
-wget -q "https://github.com/pocketbase/pocketbase/releases/download/v${application_version}/pocketbase_${application_version}_linux_amd64.zip"
+# Releases after v0.40.6 are hosted on ganigeorgiev.com (GitHub archive ends at 0.40.6).
+wget -q "https://ganigeorgiev.com/meta/pocketbase/pocketbase/download/v${application_version}/pocketbase_${application_version}_linux_amd64.zip"
 unzip -o "pocketbase_${application_version}_linux_amd64.zip"
 rm -f "pocketbase_${application_version}_linux_amd64.zip"
 chmod +x /opt/pocketbase/pocketbase
