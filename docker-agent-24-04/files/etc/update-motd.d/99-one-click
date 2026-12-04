@@ -67,6 +67,16 @@ QUICK START
       docker-agent run creek/pirate
 
 --------------------------------------------------------------------------------
+FIREWALL
+--------------------------------------------------------------------------------
+
+  UFW is enabled (SSH only by default). Docker-published ports are filtered via
+  DOCKER-USER. To expose a container port publicly:
+    ufw route allow proto tcp from any to any port <container-port>
+  Or bind localhost only: docker run -p 127.0.0.1:<port>:<port> ...
+  Docker API ports 2375/2376 are not opened.
+
+--------------------------------------------------------------------------------
 RESOURCES
 --------------------------------------------------------------------------------
 
