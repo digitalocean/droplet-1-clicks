@@ -24,10 +24,12 @@ PocketBase 0.23+ does not show a web signup page. After creating a Droplet, SSH 
 
 ```
 cd /opt/pocketbase
-./pocketbase superuser upsert YOUR_EMAIL@example.com 'YOUR_STRONG_PASSWORD'
+sudo -u pocketbase ./pocketbase superuser upsert YOUR_EMAIL@example.com 'YOUR_STRONG_PASSWORD'
 ```
 
-Alternatively, use the one-time installer URL from `journalctl -u pocketbase -b --no-pager | grep -i pbinstal`.
+Alternatively, use the one-time installer URL from `journalctl -u pocketbase -b --no-pager | grep -i pbinstal` and open it through Caddy (`http://YOUR_IP/...`, not port 8090).
+
+HTTPS is not enabled by default. For a custom domain with automatic HTTPS, replace `:80` in `/etc/caddy/Caddyfile` with your domain name, then `systemctl reload caddy`.
 
 Note:
 

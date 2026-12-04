@@ -9,12 +9,18 @@ echo "***********************************"
 echo "Setup PocketBase ${application_version}"
 echo "***********************************"
 
+useradd --system --shell /usr/sbin/nologin --home /opt/pocketbase pocketbase
+
 mkdir -p /opt/pocketbase
 cd /opt/pocketbase
 wget -q "https://github.com/pocketbase/pocketbase/releases/download/v${application_version}/pocketbase_${application_version}_linux_amd64.zip"
 unzip -o "pocketbase_${application_version}_linux_amd64.zip"
 rm -f "pocketbase_${application_version}_linux_amd64.zip"
 chmod +x /opt/pocketbase/pocketbase
+chown -R pocketbase:pocketbase /opt/pocketbase
+
+touch /var/log/errors.log
+chown pocketbase:pocketbase /var/log/errors.log
 
 echo "***********************************"
 echo "Install Caddy"
@@ -32,12 +38,6 @@ mv /etc/caddy/Caddyfile.pocketbase /etc/caddy/Caddyfile
 
 systemctl enable caddy
 systemctl restart caddy
-
-echo "***********************************"
-echo "Configure UFW (8090)"
-echo "***********************************"
-
-ufw allow 8090
 
 chmod +x /etc/update-motd.d/99-one-click
 chmod +x /var/lib/cloud/scripts/per-instance/001_onboot
