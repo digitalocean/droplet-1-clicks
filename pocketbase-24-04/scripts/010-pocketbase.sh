@@ -1,0 +1,44 @@
+#!/bin/bash
+set -euo pipefail
+
+export DEBIAN_FRONTEND=noninteractive
+
+: "${application_version:?application_version is required}"
+
+echo "***********************************"
+echo "Setup PocketBase ${application_version}"
+echo "***********************************"
+
+useradd --system --shell /usr/sbin/nologin --home /opt/pocketbase pocketbase
+
+mkdir -p /opt/pocketbase
+cd /opt/pocketbase
+wget -q "https://github.com/pocketbase/pocketbase/releases/download/v${application_version}/pocketbase_${application_version}_linux_amd64.zip"
+unzip -o "pocketbase_${application_version}_linux_amd64.zip"
+rm -f "pocketbase_${application_version}_linux_amd64.zip"
+chmod +x /opt/pocketbase/pocketbase
+chown -R pocketbase:pocketbase /opt/pocketbase
+
+touch /var/log/errors.log
+chown pocketbase:pocketbase /var/log/errors.log
+
+echo "***********************************"
+echo "Install Caddy"
+echo "***********************************"
+
+curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' | tee /etc/apt/sources.list.d/caddy-stable.list
+apt-get update -y
+apt-get install -y caddy
+
+# Marketplace Caddyfile is provisioned as Caddyfile.pocketbase so apt install
+# does not conflict with the package conffile.
+mv /etc/caddy/Caddyfile /etc/caddy/Caddyfile.template
+mv /etc/caddy/Caddyfile.pocketbase /etc/caddy/Caddyfile
+
+systemctl enable caddy
+systemctl restart caddy
+
+chmod +x /etc/update-motd.d/99-one-click
+chmod +x /var/lib/cloud/scripts/per-instance/001_onboot
+systemctl daemon-reload

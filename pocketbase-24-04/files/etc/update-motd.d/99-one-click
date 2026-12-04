@@ -1,0 +1,47 @@
+#!/bin/sh
+#
+# Configured as part of the DigitalOcean 1-Click Image build process
+
+myip=$(hostname -I | awk '{print$1}')
+cat <<EOF
+-----------------------------------------------------------
+Welcome to PocketBase!
+
+Access the PocketBase web UI over HTTP at:
+  http://$myip/_/
+
+HTTPS is not enabled by default. For a custom domain with
+automatic HTTPS, replace :80 in /etc/caddy/Caddyfile with
+your domain name, then reload Caddy:
+
+  systemctl reload caddy
+
+Create the first superuser (required before login). PocketBase
+no longer offers a web signup page. SSH in and run:
+
+  cd /opt/pocketbase
+  sudo -u pocketbase ./pocketbase superuser upsert YOUR_EMAIL@example.com 'YOUR_STRONG_PASSWORD'
+
+Then sign in at http://$myip/_/ with that email and password.
+
+Alternatively, find the one-time installer URL in the logs and
+open it through Caddy (http://$myip/..., not port 8090):
+
+  journalctl -u pocketbase -b --no-pager | grep -i pbinstal
+
+This installation uses Caddy as a reverse proxy to PocketBase
+and is managed with systemctl:
+
+  systemctl restart pocketbase  # Restart PocketBase
+  systemctl stop pocketbase     # Stop PocketBase
+  systemctl start pocketbase    # Start PocketBase
+
+Caddy reverse proxy config:
+  /etc/caddy/Caddyfile
+
+Getting Help:
+
+  PocketBase on GitHub: https://github.com/pocketbase/pocketbase
+  PocketBase Support: https://github.com/pocketbase/pocketbase/discussions
+
+EOF
