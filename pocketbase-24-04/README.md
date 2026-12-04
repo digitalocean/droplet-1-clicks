@@ -20,14 +20,14 @@ Once complete, Packer has created a new snapshot in your account that you can us
 
 ### First login (superuser)
 
-PocketBase 0.23+ does not show a web signup page. After creating a Droplet, SSH in and create the first superuser, then open `http://YOUR_IP/_/`:
+PocketBase 0.23+ does not show a web signup page. After creating a Droplet, SSH in and create the first superuser, then open the admin UI at the Droplet's IP address in your browser (`http://your-droplet-ip/_/`).
 
 ```
 cd /opt/pocketbase
 sudo -u pocketbase ./pocketbase superuser upsert YOUR_EMAIL@example.com 'YOUR_STRONG_PASSWORD'
 ```
 
-Alternatively, use the one-time installer URL from `journalctl -u pocketbase -b --no-pager | grep -i pbinstal` and open it through Caddy (`http://YOUR_IP/...`, not port 8090).
+Alternatively, use the one-time installer URL from `journalctl -u pocketbase -b --no-pager | grep -i pbinstal` and open it through Caddy on port 80 (not port 8090).
 
 HTTPS is not enabled by default. For a custom domain with automatic HTTPS, replace `:80` in `/etc/caddy/Caddyfile` with your domain name, then `systemctl reload caddy`.
 
