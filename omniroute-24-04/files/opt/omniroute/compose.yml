@@ -28,7 +28,7 @@ services:
       retries: 3
 
   omniroute:
-    image: ${OMNIROUTE_IMAGE:-diegosouzapw/omniroute:latest}
+    image: ${OMNIROUTE_IMAGE:-cheaperinference/omniroute:latest}
     container_name: omniroute
     restart: unless-stopped
     stop_grace_period: 40s

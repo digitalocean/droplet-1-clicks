@@ -2,7 +2,7 @@
 set -euo pipefail
 
 APP_VERSION="${application_version:-latest}"
-OMNIROUTE_IMAGE="diegosouzapw/omniroute:${APP_VERSION}"
+OMNIROUTE_IMAGE="cheaperinference/omniroute:${APP_VERSION}"
 
 export DEBIAN_FRONTEND=noninteractive
 

@@ -41,7 +41,7 @@ Inference when you supply a model access key.
   systemctl {start|stop|restart|status} omniroute
   journalctl -u omniroute -f
 
-📚 Docs: https://github.com/diegosouzapw/OmniRoute
+📚 Docs: https://github.com/cheaper-inference/OmniRoute
 🔗 Site: https://omniroute.online
 
 ********************************************************************************

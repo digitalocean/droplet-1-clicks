@@ -32,7 +32,7 @@ Prefer at least 4 GB RAM for the dashboard and light chat.
 ## Included System Components
 
 - **Ubuntu 24.04 LTS**
-- **OmniRoute** (`diegosouzapw/omniroute:latest` at image build time)
+- **OmniRoute** (`cheaperinference/omniroute:latest` at image build time)
 - **Redis** sidecar
 - **Caddy** reverse proxy (ports 80/443 → OmniRoute on localhost:20128)
 - **UFW** and **fail2ban**
@@ -127,8 +127,8 @@ sudo /opt/setup-omniroute-domain.sh
 
 ## Additional Resources
 
-- GitHub: https://github.com/diegosouzapw/OmniRoute
+- GitHub: https://github.com/cheaper-inference/OmniRoute
 - Website: https://omniroute.online
-- Docker Hub: https://hub.docker.com/r/diegosouzapw/omniroute
+- Docker Hub: https://hub.docker.com/r/cheaperinference/omniroute
 - Serverless Inference: https://docs.digitalocean.com/products/inference/
 - Inference Router: https://docs.digitalocean.com/products/inference/how-to/use-inference-router/

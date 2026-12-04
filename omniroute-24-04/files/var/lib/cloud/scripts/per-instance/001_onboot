@@ -142,7 +142,7 @@ SECURITY:
   Prefer a DigitalOcean Cloud Firewall restricting SSH (and optionally HTTP) to your IP.
 
 DOCS:
-  https://github.com/diegosouzapw/OmniRoute
+  https://github.com/cheaper-inference/OmniRoute
   https://omniroute.online
 
 ================================================================================

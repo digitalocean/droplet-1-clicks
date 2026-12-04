@@ -4,7 +4,7 @@ This directory contains the Packer builder configuration for creating an OmniRou
 
 ## Overview
 
-[OmniRoute](https://github.com/diegosouzapw/OmniRoute) is a self-hosted AI gateway with a dashboard and OpenAI-compatible API. This builder creates an Ubuntu 24.04 LTS Droplet with OmniRoute pre-installed (Docker), Redis, Caddy HTTPS (shortlived TLS by IP), and optional DigitalOcean Serverless Inference configuration (including Intelligent Inference Router).
+[OmniRoute](https://github.com/cheaper-inference/OmniRoute) is a self-hosted AI gateway with a dashboard and OpenAI-compatible API. This builder creates an Ubuntu 24.04 LTS Droplet with OmniRoute pre-installed (Docker), Redis, Caddy HTTPS (shortlived TLS by IP), and optional DigitalOcean Serverless Inference configuration (including Intelligent Inference Router).
 
 ## Directory Structure
 
@@ -54,7 +54,7 @@ make build-omniroute-24-04
 
 ## What Gets Installed
 
-- **OmniRoute** (`diegosouzapw/omniroute:latest` from `application_version` in `template.json`)
+- **OmniRoute** (`cheaperinference/omniroute:latest` from `application_version` in `template.json`)
 - **Redis** (`redis:8.6.5-alpine`) for rate limiting / shared cache — compose-network only, password-protected (`REDIS_PASSWORD`)
 - **Caddy** – reverse proxy on ports 80/443 to `127.0.0.1:20128` with shortlived TLS by IP
 - **UFW** – SSH (rate-limited), HTTP, HTTPS

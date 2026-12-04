@@ -16,7 +16,7 @@ if [ ! -f "$ENV_FILE" ]; then
 fi
 
 if [ -n "$TARGET" ]; then
-  NEW_IMAGE="diegosouzapw/omniroute:${TARGET}"
+  NEW_IMAGE="cheaperinference/omniroute:${TARGET}"
   if grep -q '^OMNIROUTE_IMAGE=' "$ENV_FILE"; then
     sed -i "s|^OMNIROUTE_IMAGE=.*|OMNIROUTE_IMAGE=${NEW_IMAGE}|" "$ENV_FILE"
   else

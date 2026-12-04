@@ -50,7 +50,7 @@ Password:  ${PASSWORD:-"(see /opt/omniroute/.env INITIAL_PASSWORD)"}
 Sign in, then open Providers / Endpoints in the dashboard.
 API base URL for clients: https://${myip}/v1
 
-Docs: https://github.com/diegosouzapw/OmniRoute
+Docs: https://github.com/cheaper-inference/OmniRoute
 EOF
 
 if [ -f "$SETUP_MARKER" ] && [ "${1:-}" != "--force" ]; then

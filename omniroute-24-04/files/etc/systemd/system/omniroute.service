@@ -1,6 +1,6 @@
 [Unit]
 Description=OmniRoute AI gateway
-Documentation=https://github.com/diegosouzapw/OmniRoute
+Documentation=https://github.com/cheaper-inference/OmniRoute
 After=docker.service network-online.target
 Requires=docker.service
 Wants=network-online.target
