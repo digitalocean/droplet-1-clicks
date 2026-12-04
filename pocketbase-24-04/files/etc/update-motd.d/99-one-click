@@ -1,0 +1,37 @@
+#!/bin/sh
+cat <<EOF
+-----------------------------------------------------------
+Welcome to PocketBase!
+
+Access the PocketBase web UI at:
+  http(s)://your.ip.address/_/
+
+Create the first superuser (required before login). PocketBase
+no longer offers a web signup page. SSH in and run:
+
+  cd /opt/pocketbase
+  ./pocketbase superuser upsert YOUR_EMAIL@example.com 'YOUR_STRONG_PASSWORD'
+
+Then sign in at /_/ with that email and password.
+
+Alternatively, find the one-time installer URL in the logs
+(replace 127.0.0.1:8090 with your Droplet IP or domain):
+
+  journalctl -u pocketbase -b --no-pager | grep -i pbinstal
+
+This installation uses Caddy as a reverse proxy to PocketBase
+and is managed with systemctl:
+
+  systemctl restart pocketbase  # Restart PocketBase
+  systemctl stop pocketbase     # Stop PocketBase
+  systemctl start pocketbase    # Start PocketBase
+
+To add a custom domain, update the reverse proxy here:
+  /etc/caddy/Caddyfile
+
+Getting Help:
+
+  PocketBase on GitHub: https://github.com/pocketbase/pocketbase
+  PocketBase Support: https://github.com/pocketbase/pocketbase/discussions
+
+EOF
