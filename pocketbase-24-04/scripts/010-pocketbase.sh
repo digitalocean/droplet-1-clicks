@@ -24,6 +24,12 @@ rm -f "${PB_ZIP}" checksums.txt
 chmod +x /opt/pocketbase/pocketbase
 chown -R pocketbase:pocketbase /opt/pocketbase
 
+# First-login helpers (provisioned under files/opt); keep root-owned executables.
+if [[ -f /opt/pocketbase/create-superuser.sh ]]; then
+  chown root:root /opt/pocketbase/create-superuser.sh /opt/pocketbase/installer-url.sh
+  chmod 755 /opt/pocketbase/create-superuser.sh /opt/pocketbase/installer-url.sh
+fi
+
 touch /var/log/errors.log
 chown pocketbase:pocketbase /var/log/errors.log
 
