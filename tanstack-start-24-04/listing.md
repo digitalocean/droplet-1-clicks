@@ -4,16 +4,17 @@ A DigitalOcean Marketplace 1-Click Droplet for [TanStack Start](https://tanstack
 
 ## Software included
 
-Exact versions are written to `/var/lib/digitalocean/application.info` at image build time and should be listed on the Marketplace page from that file:
+Pinned versions (also written to `/var/lib/digitalocean/application.info` at image build time for the Marketplace page):
 
-| Component | Notes |
-|-----------|--------|
+| Component | Version / notes |
+|-----------|-----------------|
 | Ubuntu | 24.04 LTS |
-| Node.js | LTS (NodeSource) |
+| Node.js | **24.x** (NodeSource) |
 | npm | Bundled with Node.js |
-| TanStack Start | Pinned `@tanstack/react-start` (`application_version` in `template.json`) |
+| TanStack Start | **1.170.1** (`@tanstack/react-start`) |
+| TanStack CLI | **0.72.16** (image build scaffold) |
 | Nginx | Reverse proxy (port 80 → `127.0.0.1:3000`) |
-| PM2 | Process manager for the sample app |
+| PM2 | **7.1.4** |
 | Certbot | `python3-certbot-nginx` for HTTPS |
 
 ## System requirements
@@ -36,17 +37,22 @@ Exact versions are written to `/var/lib/digitalocean/application.info` at image 
 
 ```bash
 # As root (or use sudo)
-cd /var/www/app
-# Option A: replace contents with your repo
-rm -rf /var/www/app/*
+# Wipe sample including dotfiles/build output (.output, .git, etc.)
+# (rm -rf /var/www/app/* leaves hidden files and can break git clone)
+find /var/www/app -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+
 git clone https://github.com/you/your-tanstack-app.git /var/www/app
+
+# Restore PM2 ecosystem (binds HOST/PORT/NITRO_HOST/NITRO_PORT to 127.0.0.1:3000)
+cp /opt/tanstack-start-ecosystem.config.cjs /var/www/app/ecosystem.config.cjs
 chown -R tanstack:tanstack /var/www/app
 
 sudo -u tanstack -H bash -lc 'cd /var/www/app && npm install && npm run build'
 
-# Ensure package.json has: "start": "node .output/server/index.mjs"
-# Restart PM2 (ecosystem binds HOST/PORT to 127.0.0.1:3000)
-sudo -u tanstack pm2 delete tanstack-start
+# Nitro Node deploy: package.json should include
+#   "start": "node .output/server/index.mjs"
+# and the process must listen on 127.0.0.1:3000 (ecosystem env above).
+sudo -u tanstack pm2 delete tanstack-start || true
 sudo -u tanstack pm2 start /var/www/app/ecosystem.config.cjs
 sudo -u tanstack pm2 save
 ```
