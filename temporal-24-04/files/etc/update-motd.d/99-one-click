@@ -1,0 +1,59 @@
+#!/bin/sh
+#
+# Configured as part of the DigitalOcean 1-Click Image build process
+
+myip=$(hostname -I | awk '{print $1}')
+temporal_version=""
+if [ -f /srv/temporal/.env ]; then
+  temporal_version=$(sed -n 's/^TEMPORAL_VERSION=//p' /srv/temporal/.env | head -1)
+fi
+
+cat <<EOF
+********************************************************************************
+
+Welcome to DigitalOcean's 1-Click Temporal Droplet.
+To keep this Droplet secure, the UFW firewall is enabled.
+All ports are BLOCKED except 22 (SSH) and 7233 (Temporal gRPC).
+
+Temporal server: ${temporal_version:-see /srv/temporal/.env}
+
+On first boot, the Droplet generates mTLS certificates and starts Temporal.
+The stack is managed by systemd and starts automatically on reboot.
+
+Web UI (loopback only):
+  ssh -L 8080:127.0.0.1:8080 root@${myip}
+  then open http://127.0.0.1:8080
+
+gRPC frontend (mTLS, server name do-temporal):
+  ${myip}:7233
+  UFW allows 7233/tcp. Access is protected by mTLS: present client cert/key,
+  trust ca.cert (-server-root-ca-cert), and use -server-name do-temporal.
+
+Postgres (inside the compose network, not published):
+  User:     temporal
+  Password: /root/.digitalocean_passwords (root-only)
+
+Certificates (generated on first boot):
+  CA and certs:  /srv/temporal/certs/public/ (ca.cert, client.pem)
+  Client key:    /srv/temporal/certs/private/client.key
+  Client bundle: /root/temporal-client/client.pfx
+Stack:           /srv/temporal
+
+Management:
+  systemctl status temporal
+  systemctl restart temporal
+  systemctl stop temporal
+  cd /srv/temporal && docker compose ps
+  cd /srv/temporal && docker compose logs -f temporal
+
+Troubleshooting (if the stack did not start):
+  journalctl -u temporal
+  less /var/log/cloud-init-output.log
+
+For help and more information, visit:
+https://marketplace.digitalocean.com/apps/temporal
+https://docs.temporal.io/
+
+********************************************************************************
+To delete this message of the day: rm -rf $(readlink -f ${0})
+EOF
