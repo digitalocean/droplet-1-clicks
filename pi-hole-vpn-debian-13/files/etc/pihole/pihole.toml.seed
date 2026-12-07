@@ -1,0 +1,14 @@
+# Pre-seed for unattended Pi-hole v6 install (copied to pihole.toml on first boot).
+# Docs: https://docs.pi-hole.net/ftldns/configfile/
+
+[dns]
+  upstreams = [
+    "127.0.0.1#5335"
+  ]
+  interface = "wg0"
+  listeningMode = "SINGLE"
+  queryLogging = true
+  # Unbound already validates DNSSEC; dual validation causes SERVFAILs.
+  dnssec = false
+  domainNeeded = true
+  bogusPriv = true
