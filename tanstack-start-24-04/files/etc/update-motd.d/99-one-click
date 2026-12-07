@@ -1,0 +1,56 @@
+#!/bin/sh
+#
+# Configured as part of the DigitalOcean 1-Click Image build process
+
+# Read in the passwords....
+. /root/.digitalocean_passwords
+
+myip=$(hostname -I | awk '{print$1}')
+cat <<EOF
+********************************************************************************
+
+Welcome to DigitalOcean's 1-Click TanStack Start Droplet.
+To keep this Droplet secure, the UFW firewall is enabled.
+All ports are BLOCKED except 22 (SSH), 80 (HTTP), and 443 (HTTPS).
+
+In a web browser, view the sample app at: http://${myip}
+
+Software on this image:
+  * Ubuntu 24.04 LTS
+  * Node.js LTS + npm
+  * TanStack Start (sample app in /var/www/app)
+  * Nginx (reverse proxy on port 80 → localhost:3000)
+  * PM2 (process manager, user: tanstack)
+  * Certbot (python3-certbot-nginx)
+
+Credentials:
+  * Application user: ${TANSTACK_USER}
+  * Password file: /root/.digitalocean_passwords (TANSTACK_USER_PASSWORD)
+  * Setup log: /var/log/one_click_setup.log
+
+Replace the sample with your own app:
+  1. Clone into /var/www/app (or another directory)
+  2. npm install && npm run build
+  3. Point PM2 at your start command and restart:
+       sudo -u tanstack pm2 delete tanstack-start
+       sudo -u tanstack pm2 start ecosystem.config.cjs
+       sudo -u tanstack pm2 save
+  4. If your app uses a different port, edit /etc/nginx/sites-available/default
+     and run: sudo systemctl reload nginx
+
+Add a domain with HTTPS:
+  1. Point your domain's A record at ${myip}
+  2. sudo certbot --nginx -d example.com -d www.example.com
+
+Management helpers:
+  * /opt/start-tanstack-start.sh
+  * /opt/stop-tanstack-start.sh
+  * /opt/restart-tanstack-start.sh
+  * /opt/status-tanstack-start.sh
+  * /opt/update-tanstack-start.sh
+
+For help and more information, visit https://tanstack.com/start
+
+********************************************************************************
+To delete this message of the day: rm -rf $(readlink -f "${0}")
+EOF
