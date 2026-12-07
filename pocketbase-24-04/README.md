@@ -10,24 +10,38 @@ First, install Packer. On a Mac:
 brew install packer
 ```
 
-Build from the repo root. Pass the PocketBase version with `-var application_version`, for example `0.40.6`:
+Build from the repo root. Pass the PocketBase version with `-var application_version`, for example `0.43.0`:
 
 ```
-packer build -var application_version=0.40.6 pocketbase-24-04/template.json
+packer build -var application_version=0.43.0 pocketbase-24-04/template.json
 ```
 
 Once complete, Packer has created a new snapshot in your account that you can use to create a Droplet running that version of PocketBase.
 
 ### First login (superuser)
 
-PocketBase 0.23+ does not show a web signup page. After creating a Droplet, SSH in and create the first superuser, then open the admin UI at the Droplet's IP address in your browser (`http://your-droplet-ip/_/`).
+After the Droplet boots, create the first superuser, then open the admin UI at `http://your-droplet-ip/_/`.
+
+**Browser installer (copy/paste URL)** — the MOTD prints a ready-to-open link (public IP, port 80 via Caddy). You can also print it with:
 
 ```
-cd /opt/pocketbase
-sudo -u pocketbase ./pocketbase superuser upsert YOUR_EMAIL@example.com 'YOUR_STRONG_PASSWORD'
+sudo /opt/pocketbase/installer-url.sh
 ```
 
-Alternatively, use the one-time installer URL from `journalctl -u pocketbase -b --no-pager | grep -i pbinstal` and open it through Caddy on port 80 (not port 8090).
+If the token expired (~30 minutes) or no URL is found:
+
+```
+sudo systemctl restart pocketbase
+sudo /opt/pocketbase/installer-url.sh
+```
+
+**CLI (interactive)** — prompts for email, password, and confirmation (password is not echoed):
+
+```
+sudo /opt/pocketbase/create-superuser.sh
+```
+
+Do not pass the password on the command line; it will end up in shell history.
 
 HTTPS is not enabled by default. For a custom domain with automatic HTTPS, replace `:80` in `/etc/caddy/Caddyfile` with your domain name, then `systemctl reload caddy`.
 

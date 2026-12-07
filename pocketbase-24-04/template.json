@@ -4,7 +4,7 @@
     "image_name": "pocketbase-24-04-snapshot-{{timestamp}}",
     "apt_packages": "unzip curl ufw ca-certificates apt-transport-https debian-keyring debian-archive-keyring software-properties-common gnupg",
     "application_name": "PocketBase",
-    "application_version": "0.40.6"
+    "application_version": "0.43.0"
   },
   "sensitive-variables": ["do_api_token"],
   "builders": [
@@ -39,6 +39,11 @@
       "type": "file",
       "source": "pocketbase-24-04/files/var/",
       "destination": "/var/"
+    },
+    {
+      "type": "file",
+      "source": "pocketbase-24-04/files/opt/",
+      "destination": "/opt/"
     },
     {
       "type": "shell",
