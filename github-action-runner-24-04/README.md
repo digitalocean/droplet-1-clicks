@@ -53,7 +53,7 @@ make build-github-action-runner-24-04
 |-----------|---------|
 | GitHub Actions Runner | Version from `application_version` in `template.json` |
 | Docker + Compose | Via `common/scripts/010-docker.sh` and `011-docker-compose.sh` |
-| UFW | SSH only (rate-limited); Docker uses the local unix socket |
+| UFW | SSH only (rate-limited); DOCKER-USER filters published container ports |
 | User | Dedicated `runner` user (in `docker` group) |
 | Path | `/home/runner/actions-runner` |
 
@@ -85,3 +85,5 @@ The unit starts only when `/home/runner/actions-runner/.runner` exists (after re
 ## Security
 
 Self-hosted runners can execute arbitrary workflow code. Prefer private repositories. See [GitHub's self-hosted runner security guidance](https://docs.github.com/en/actions/hosting-your-own-runners/managing-self-hosted-runners/about-self-hosted-runners#self-hosted-runner-security).
+
+UFW allows SSH only. Docker-published ports are filtered via DOCKER-USER (MP-9247). Workflows that publish with `-p` need `ufw route allow proto tcp from any to any port <container-port>`, or bind `127.0.0.1`. Docker API ports 2375/2376 are not opened.

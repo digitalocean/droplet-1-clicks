@@ -8,7 +8,7 @@ Deploy a self-hosted **GitHub Actions Runner** on Ubuntu 24.04 with Docker pre-i
 |-----------|---------|
 | GitHub Actions Runner | Official self-hosted runner agent (version pinned in the image build / `application.info`) |
 | Docker & Docker Compose | Run workflows that use container jobs and services |
-| UFW firewall | SSH rate-limited only; Docker uses the local unix socket |
+| UFW firewall | SSH rate-limited only; Docker publishes filtered via DOCKER-USER |
 | `runner` system user | Non-root account that executes jobs |
 | Setup wizard | First-login registration with GitHub |
 | `/opt/*-github-runner.sh` | Start, stop, restart, status, and update helpers |
@@ -111,6 +111,7 @@ Or follow [GitHub's upgrade documentation](https://docs.github.com/en/actions/ho
 - Treat registration tokens as secrets; they expire quickly.
 - Restrict SSH access with a DigitalOcean Cloud Firewall when possible.
 - Docker API ports are not exposed; only SSH is allowed through UFW.
+- Docker-published ports (`-p` / compose `ports:`) are filtered via DOCKER-USER. Jobs that need a public container port must run `ufw route allow proto tcp from any to any port <container-port>` (or bind `127.0.0.1:...`).
 
 ## Support and Resources
 
