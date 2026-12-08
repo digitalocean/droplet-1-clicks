@@ -15,8 +15,17 @@ accept_resolved_value() {
     cursor_version_range|grok_version_range)
       grep -Eq '^[A-Za-z0-9._:>=<^| ]*$' <<< "$value"
       ;;
+    antigravity_install_kind)
+      grep -Eq '^(cli|acp)$' <<< "$value"
+      ;;
     antigravity_sha256_amd64|antigravity_sha256_arm64)
       grep -Eq '^[a-f0-9]{64}$' <<< "$value"
+      ;;
+    antigravity_sha512_amd64|antigravity_sha512_arm64)
+      grep -Eq '^[a-f0-9]{128}$' <<< "$value"
+      ;;
+    antigravity_url_amd64|antigravity_url_arm64)
+      grep -Eq '^https://storage\.googleapis\.com/antigravity-public/antigravity-cli/[A-Za-z0-9._/-]+$' <<< "$value"
       ;;
     application_version|node_version|claude_version|codex_version|cursor_version|grok_version|opencode_version|pi_version|fx_version|antigravity_version)
       grep -Eq '^[A-Za-z0-9][A-Za-z0-9._+-]*$' <<< "$value"
@@ -42,7 +51,7 @@ read_resolved_values() {
     value="${line#*=}"
 
     case "$key" in
-      application_version|claude_version|codex_version|cursor_version|cursor_version_range|grok_version|grok_version_range|opencode_version|pi_version|fx_version|antigravity_version|antigravity_sha256_amd64|antigravity_sha256_arm64|node_version)
+      application_version|claude_version|codex_version|cursor_version|cursor_version_range|grok_version|grok_version_range|opencode_version|pi_version|fx_version|antigravity_version|antigravity_install_kind|antigravity_sha256_amd64|antigravity_sha256_arm64|antigravity_sha512_amd64|antigravity_sha512_arm64|antigravity_url_amd64|antigravity_url_arm64|node_version)
         if ! accept_resolved_value "$key" "$value"; then
           echo "Refusing unusual resolved value for ${key}" >&2
           return 1
@@ -73,4 +82,5 @@ opencode_version=${opencode_version:-}
 pi_version=${pi_version:-}
 fx_version=${fx_version:-}
 antigravity_version=${antigravity_version:-}
+antigravity_install_kind=${antigravity_install_kind:-}
 EOF

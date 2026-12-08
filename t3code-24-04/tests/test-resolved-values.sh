@@ -46,16 +46,23 @@ echo "=== T3 Code resolved-version parsing ==="
 read_resolved_values "application_version=1.2.3
 node_version=22.23.4
 claude_version=2.1.3
-antigravity_sha256_amd64=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+antigravity_install_kind=cli
+antigravity_sha512_amd64=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+antigravity_url_amd64=https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.26-1/linux-x64/cli_linux_x64.tar.gz
+antigravity_sha256_amd64=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 cursor_version_range=>=1.0.0 <2.0.0 || ^1.2.0
 grok_version_range=^2.0.0"
 
 assert_eq "$application_version" "1.2.3" "valid application version is assigned"
 assert_eq "$node_version" "22.23.4" "valid Node version is assigned"
 assert_eq "$claude_version" "2.1.3" "valid provider version is assigned"
-assert_eq "$antigravity_sha256_amd64" "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" "valid checksum is assigned"
+assert_eq "$antigravity_install_kind" "cli" "valid Antigravity install kind is assigned"
+assert_eq "$antigravity_sha512_amd64" "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" "valid SHA-512 checksum is assigned"
+assert_eq "$antigravity_url_amd64" "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.26-1/linux-x64/cli_linux_x64.tar.gz" "valid Antigravity URL is assigned"
+assert_eq "$antigravity_sha256_amd64" "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" "valid SHA-256 checksum is assigned"
 assert_eq "$cursor_version_range" ">=1.0.0 <2.0.0 || ^1.2.0" "Cursor compatibility range keeps spaces and pipes"
 assert_eq "$grok_version_range" "^2.0.0" "Grok compatibility range is assigned"
+assert_rejected "antigravity_install_kind=zip" "an unknown Antigravity install kind is rejected"
 read_resolved_values "cursor_version_range="
 assert_eq "$cursor_version_range" "" "an empty compatibility range is kept"
 

@@ -24,7 +24,7 @@ fi
 
 echo ""
 echo "=== Provider binaries ==="
-for cmd in t3 claude codex cursor-agent grok opencode pi muse fx; do
+for cmd in t3 claude codex cursor-agent grok opencode pi muse fx antigravity; do
   if [ -x "/usr/local/bin/${cmd}" ]; then
     echo "  ${cmd}: $(runuser -u t3 -- env -i \
       HOME=/home/t3 USER=t3 LOGNAME=t3 PATH=/usr/local/bin:/usr/bin:/bin \
@@ -34,7 +34,7 @@ for cmd in t3 claude codex cursor-agent grok opencode pi muse fx; do
   fi
 done
 if [ -x /opt/antigravity-acp/current/agy_acp_server.par ]; then
-  echo "  antigravity: /opt/antigravity-acp/current/agy_acp_server.par"
+  echo "  antigravity-acp: /opt/antigravity-acp/current/agy_acp_server.par"
 fi
 
 echo ""

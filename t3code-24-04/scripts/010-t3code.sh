@@ -1,8 +1,9 @@
 #!/bin/bash
 # Install T3 Code and every native provider CLI.
 # template.json uses "latest". This script resolves those at build time from the
-# T3 Code release: provider ranges in model-manifest.json, and Antigravity's
-# checksums in antigravityRelease.ts. An explicit version still overrides.
+# T3 Code release: provider ranges in model-manifest.json, and Antigravity from
+# either the legacy ACP release file (antigravityRelease.ts with a pinned
+# version) or Google's native CLI channel manifests (SHA-512 + tar.gz).
 set -euo pipefail
 
 : "${application_version:=latest}"
@@ -15,30 +16,35 @@ set -euo pipefail
 : "${pi_version:=latest}"
 : "${fx_version:=latest}"
 : "${antigravity_version:=latest}"
+: "${antigravity_install_kind:=}"
 : "${antigravity_sha256_amd64:=}"
 : "${antigravity_sha256_arm64:=}"
+: "${antigravity_sha512_amd64:=}"
+: "${antigravity_sha512_arm64:=}"
+: "${antigravity_url_amd64:=}"
+: "${antigravity_url_arm64:=}"
 : "${cursor_sha256:=}"
 
 # Installer scripts are not tied to the provider version they install. The
 # SHA-256 is the pin: a changed script fails the build instead of running.
 # Codex is a full commit, not main, because --release only selects the archive.
 # Refresh a pin by hashing that exact URL and reviewing the script diff.
-# Checked 2026-11-02.
+# Checked 2026-12-08: refreshed T3, Claude, Grok, Cursor, OpenCode v2 pins.
 T3_INSTALL_URL=https://t3.codes/install.sh
-T3_INSTALL_SHA256=c6c2f271736561002e70807514a06613b018bc50952b12b4d59277eb76fe053a
+T3_INSTALL_SHA256=75c20796ae20c569d5b33c9b28a06b7051db98092ca7d19d665384b04b7f8d33
 CLAUDE_INSTALL_URL=https://claude.ai/install.sh
-CLAUDE_INSTALL_SHA256=3a68d3406cf674e17bed1733a4dcf37805e2e47d87417700007d7e1aa766a944
+CLAUDE_INSTALL_SHA256=2c5506d110560bf618bbe88f678f2c2a0047c86a9c6585fc84976120b1de0b44
 CODEX_INSTALL_COMMIT=b91f2515f5719446dad5402036ac59f43a4c407a
 CODEX_INSTALL_URL="https://raw.githubusercontent.com/openai/codex/${CODEX_INSTALL_COMMIT}/scripts/install/install.sh"
 CODEX_INSTALL_SHA256=44ac252c1b9a68c02bdf0de8e1c6cbfde36fc1afa8684624962eae7d4c461e70
 GROK_INSTALL_URL=https://x.ai/cli/install.sh
-GROK_INSTALL_SHA256=dcc19d498e14f96ab93828251b2848fde94cc2ab0bd6f9cad9baffbf7a229182
+GROK_INSTALL_SHA256=1ae5b99d9e0dd6e32d8ace4fc44508346974c281ad1a53e946b36bccee268619
 CURSOR_INSTALL_URL=https://cursor.com/install
-CURSOR_INSTALL_SHA256=77d44de2cb8d12245077e290870ca4085644c5cfd534ba96334c4d6eeb8f0a7c
+CURSOR_INSTALL_SHA256=af63be7f3d96584fa732a9c246ea4b52655ba0a501f69f1627bb0ed6a6cad81f
 OPENCODE_INSTALL_URL=https://opencode.ai/install
 OPENCODE_INSTALL_SHA256=a2dd59522b9a091b6cdb2e4870c0f2135f7da09807cd5a7e04222d4316925b72
 OPENCODE_V2_INSTALL_URL=https://opencode.ai/v2/install
-OPENCODE_V2_INSTALL_SHA256=1cde9fc3503fd89a2cec67f5f84d7a59e51fc5cdadce06819aa64af573a80136
+OPENCODE_V2_INSTALL_SHA256=64b7f16c3c7113a5d088435c355027b0e83ff42d1362780a491a48a4ecd7e255
 MUSE_INSTALL_URL=https://dev.meta.ai/install.sh
 MUSE_INSTALL_SHA256=5196d820127a241211c96cf38f0b2e30cff8506a82e9da9508cd5f826632a0ca
 FX_INSTALL_URL=https://fx.sh/setup.sh
@@ -232,8 +238,17 @@ accept_resolved_value() {
     cursor_version_range|grok_version_range)
       grep -Eq '^[A-Za-z0-9._:>=<^| ]*$' <<< "$value"
       ;;
+    antigravity_install_kind)
+      grep -Eq '^(cli|acp)$' <<< "$value"
+      ;;
     antigravity_sha256_amd64|antigravity_sha256_arm64)
       grep -Eq '^[a-f0-9]{64}$' <<< "$value"
+      ;;
+    antigravity_sha512_amd64|antigravity_sha512_arm64)
+      grep -Eq '^[a-f0-9]{128}$' <<< "$value"
+      ;;
+    antigravity_url_amd64|antigravity_url_arm64)
+      grep -Eq '^https://storage\.googleapis\.com/antigravity-public/antigravity-cli/[A-Za-z0-9._/-]+$' <<< "$value"
       ;;
     application_version|node_version|claude_version|codex_version|cursor_version|grok_version|opencode_version|pi_version|fx_version|antigravity_version)
       grep -Eq '^[A-Za-z0-9][A-Za-z0-9._+-]*$' <<< "$value"
@@ -259,7 +274,7 @@ read_resolved_values() {
     value="${line#*=}"
 
     case "$key" in
-      application_version|claude_version|codex_version|cursor_version|cursor_version_range|grok_version|grok_version_range|opencode_version|pi_version|fx_version|antigravity_version|antigravity_sha256_amd64|antigravity_sha256_arm64|node_version)
+      application_version|claude_version|codex_version|cursor_version|cursor_version_range|grok_version|grok_version_range|opencode_version|pi_version|fx_version|antigravity_version|antigravity_install_kind|antigravity_sha256_amd64|antigravity_sha256_arm64|antigravity_sha512_amd64|antigravity_sha512_arm64|antigravity_url_amd64|antigravity_url_arm64|node_version)
         if ! accept_resolved_value "$key" "$value"; then
           echo "Refusing unusual resolved value for ${key}" >&2
           return 1
@@ -282,7 +297,7 @@ resolved="$(python3 - \
   "$application_version" "$node_version" "$claude_version" "$codex_version" \
   "$cursor_version" "$grok_version" "$opencode_version" "$pi_version" \
   "$fx_version" "$antigravity_version" <<'PY'
-import json, re, sys, urllib.request
+import json, re, sys, urllib.error, urllib.request
 
 pins = {
     "application_version": sys.argv[1],
@@ -385,15 +400,21 @@ t3 = re.sub(r"^v", "", t3)
 manifest = json.loads(fetch(
     f"https://raw.githubusercontent.com/pingdotgg/t3code/v{t3}/apps/server/src/provider/model-manifest.json"
 ))
-release_ts = fetch(
-    f"https://raw.githubusercontent.com/pingdotgg/t3code/v{t3}/apps/server/src/provider/antigravityRelease.ts"
+ANTIGRAVITY_CLI_MANIFEST_BASE = (
+    "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests"
 )
 
-def policy_for(driver):
+def find_policy(driver):
     for policy in manifest.get("compatibility", []):
         if policy.get("driver") == driver and satisfies(t3, policy.get("t3CodeRange", "")):
             return policy
-    raise SystemExit(f"T3 Code {t3} has no compatibility policy for {driver}")
+    return None
+
+def policy_for(driver):
+    policy = find_policy(driver)
+    if policy is None:
+        raise SystemExit(f"T3 Code {t3} has no compatibility policy for {driver}")
+    return policy
 
 def resolve(driver, pin, latest_fn):
     policy = policy_for(driver)
@@ -444,26 +465,40 @@ if not satisfies(out["node_version"], ">=22.23.4"):
 
 # Cursor and Grok publish latest through their own installers. Keep an explicit
 # pin, otherwise install latest and check the range after the binary is on disk.
+# Grok may be absent from newer model-manifest compatibility lists; install it
+# anyway and skip the post-install range gate when no policy exists.
 for driver, key in (("cursor", "cursor_version"), ("grok", "grok_version")):
-    policy = policy_for(driver)
+    policy = find_policy(driver)
     out[key] = pins[key] if not latest_word(pins[key]) else "latest"
-    out[key + "_range"] = policy.get("recommendedRange") or ""
+    out[key + "_range"] = (policy or {}).get("recommendedRange") or ""
 
-pinned = re.search(r'ANTIGRAVITY_RELEASE_VERSION = "([^"]+)"', release_ts)
-if not pinned:
-    raise SystemExit("T3 Code did not publish an Antigravity release version")
-bundled = pinned.group(1)
-chosen_agy = bundled if latest_word(pins["antigravity_version"]) else pins["antigravity_version"]
-if chosen_agy != bundled:
-    raise SystemExit(
-        f"Antigravity {chosen_agy} does not match {bundled}, the build shipped with T3 Code {t3}"
-    )
-# model-manifest.json can pin an older recommendedRange than the binary T3 Code
-# actually downloads. antigravityRelease.ts is the checksummed build, so that
-# version is the one this image installs.
-out["antigravity_version"] = chosen_agy
+# Legacy T3 releases pin Antigravity ACP in antigravityRelease.ts. Newer
+# releases dropped that pin and install Google's native CLI from channel
+# manifests instead. Detect by the presence of ANTIGRAVITY_RELEASE_VERSION.
+def fetch_optional(url):
+    try:
+        return fetch(url)
+    except urllib.error.HTTPError as err:
+        if err.code == 404:
+            return None
+        raise
 
-def agy_sha(platform):
+def parse_agy_cli(target, folder, archive_name):
+    data = json.loads(fetch(f"{ANTIGRAVITY_CLI_MANIFEST_BASE}/{target}.json"))
+    version = str(data.get("version", "")).strip()
+    url = str(data.get("url", "")).strip()
+    sha512 = str(data.get("sha512", "")).strip().lower()
+    if not parse_version(version) or not re.fullmatch(r"[a-f0-9]{128}", sha512):
+        raise SystemExit(f"invalid Antigravity CLI manifest for {target}")
+    prefix = f"https://storage.googleapis.com/antigravity-public/antigravity-cli/{version}-"
+    if not url.startswith(prefix):
+        raise SystemExit(f"Antigravity CLI URL for {target} is outside the expected host path")
+    rest = url[len(prefix):]
+    if not re.fullmatch(rf"\d+/{re.escape(folder)}/{re.escape(archive_name)}", rest):
+        raise SystemExit(f"Antigravity CLI URL for {target} does not match the published layout")
+    return version, url, sha512
+
+def agy_sha_from_release(release_ts, platform):
     match = re.search(
         rf'"{platform}".*?sha256: "([a-f0-9]{{64}})"',
         release_ts,
@@ -473,8 +508,64 @@ def agy_sha(platform):
         raise SystemExit(f"no Antigravity checksum for {platform} in T3 Code {t3}")
     return match.group(1)
 
-out["antigravity_sha256_amd64"] = agy_sha("linux-x64")
-out["antigravity_sha256_arm64"] = agy_sha("linux-arm64")
+def choose_antigravity():
+    agy_range = policy_for("antigravity").get("recommendedRange") or ""
+    release_ts = fetch_optional(
+        f"https://raw.githubusercontent.com/pingdotgg/t3code/v{t3}/apps/server/src/provider/antigravityRelease.ts"
+    )
+    pinned = re.search(r'ANTIGRAVITY_RELEASE_VERSION = "([^"]+)"', release_ts or "")
+    if pinned:
+        bundled = pinned.group(1)
+        chosen = bundled if latest_word(pins["antigravity_version"]) else re.sub(
+            r"^v", "", pins["antigravity_version"]
+        )
+        if chosen != bundled:
+            raise SystemExit(
+                f"Antigravity {chosen} does not match {bundled}, the build shipped with T3 Code {t3}"
+            )
+        if agy_range and not satisfies(chosen, agy_range):
+            raise SystemExit(
+                f"Antigravity {chosen} is outside the range T3 Code {t3} supports ({agy_range})"
+            )
+        return {
+            "antigravity_install_kind": "acp",
+            "antigravity_version": chosen,
+            "antigravity_sha256_amd64": agy_sha_from_release(release_ts, "linux-x64"),
+            "antigravity_sha256_arm64": agy_sha_from_release(release_ts, "linux-arm64"),
+        }
+
+    agy_amd_version, agy_amd_url, agy_amd_sha = parse_agy_cli(
+        "linux_amd64", "linux-x64", "cli_linux_x64.tar.gz"
+    )
+    agy_arm_version, agy_arm_url, agy_arm_sha = parse_agy_cli(
+        "linux_arm64", "linux-arm", "cli_linux_arm64.tar.gz"
+    )
+    if agy_amd_version != agy_arm_version:
+        raise SystemExit(
+            f"Antigravity CLI amd64 {agy_amd_version} and arm64 {agy_arm_version} disagree"
+        )
+    channel = agy_amd_version
+    chosen = channel if latest_word(pins["antigravity_version"]) else re.sub(
+        r"^v", "", pins["antigravity_version"]
+    )
+    if chosen != channel:
+        raise SystemExit(
+            f"Antigravity {chosen} does not match {channel}, the current CLI channel release"
+        )
+    if agy_range and not satisfies(chosen, agy_range):
+        raise SystemExit(
+            f"Antigravity {chosen} is outside the range T3 Code {t3} supports ({agy_range})"
+        )
+    return {
+        "antigravity_install_kind": "cli",
+        "antigravity_version": chosen,
+        "antigravity_sha512_amd64": agy_amd_sha,
+        "antigravity_sha512_arm64": agy_arm_sha,
+        "antigravity_url_amd64": agy_amd_url,
+        "antigravity_url_arm64": agy_arm_url,
+    }
+
+out.update(choose_antigravity())
 
 version_keys = {
     "application_version", "node_version", "claude_version", "codex_version",
@@ -482,10 +573,22 @@ version_keys = {
     "fx_version", "antigravity_version",
 }
 range_keys = {"cursor_version_range", "grok_version_range"}
-sha_keys = {"antigravity_sha256_amd64", "antigravity_sha256_arm64"}
+kind_keys = {"antigravity_install_kind"}
+sha256_keys = {"antigravity_sha256_amd64", "antigravity_sha256_arm64"}
+sha512_keys = {"antigravity_sha512_amd64", "antigravity_sha512_arm64"}
+url_keys = {"antigravity_url_amd64", "antigravity_url_arm64"}
 for key, value in out.items():
-    if key in sha_keys:
+    if key in kind_keys:
+        ok = value in ("cli", "acp")
+    elif key in sha256_keys:
         ok = re.fullmatch(r"[a-f0-9]{64}", value) is not None
+    elif key in sha512_keys:
+        ok = re.fullmatch(r"[a-f0-9]{128}", value) is not None
+    elif key in url_keys:
+        ok = re.fullmatch(
+            r"https://storage\.googleapis\.com/antigravity-public/antigravity-cli/[A-Za-z0-9._/-]+",
+            value,
+        ) is not None
     elif key in range_keys:
         ok = re.fullmatch(r"[A-Za-z0-9._:>=<^| ]*", value) is not None
     elif key in version_keys:
@@ -502,7 +605,7 @@ install -d /var/lib/digitalocean
 printf '%s\n' "$resolved" > /var/lib/digitalocean/t3code-resolved.env
 chmod 644 /var/lib/digitalocean/t3code-resolved.env
 echo "T3 Code ${application_version}"
-echo "Providers: claude ${claude_version}, codex ${codex_version}, cursor ${cursor_version}, grok ${grok_version}, opencode ${opencode_version}, pi ${pi_version}, fx ${fx_version}, antigravity ${antigravity_version}"
+echo "Providers: claude ${claude_version}, codex ${codex_version}, cursor ${cursor_version}, grok ${grok_version}, opencode ${opencode_version}, pi ${pi_version}, fx ${fx_version}, antigravity ${antigravity_version} (${antigravity_install_kind})"
 
 echo "Installing Node.js ${node_version}..."
 NODE_VERSION="$(printf '%s' "$node_version" | sed -E -n 's/^v?([0-9]+\.[0-9]+\.[0-9]+).*/\1/p')"
@@ -713,39 +816,109 @@ run_as_t3 --env "FX_INSTALL_DIR=${T3_HOME}/.local/bin" -- \
 link_bin fx "${T3_HOME}/.local/bin/fx"
 require_version /usr/local/bin/fx "${fx_version#v}"
 
-echo "Installing Antigravity ACP ${antigravity_version}..."
-case "$(uname -m)" in
-  x86_64|amd64)
-    agy_zip="agy-acp-server-${antigravity_version}-linux-x86_64.zip"
-    agy_sha="$antigravity_sha256_amd64"
+antigravity_binary_path=""
+case "${antigravity_install_kind}" in
+  acp)
+    echo "Installing Antigravity ACP ${antigravity_version}..."
+    case "$(uname -m)" in
+      x86_64|amd64)
+        agy_zip="agy-acp-server-${antigravity_version}-linux-x86_64.zip"
+        agy_sha="$antigravity_sha256_amd64"
+        ;;
+      aarch64|arm64)
+        agy_zip="agy-acp-server-${antigravity_version}-linux-arm64.zip"
+        agy_sha="$antigravity_sha256_arm64"
+        ;;
+      *)
+        echo "Unsupported architecture for Antigravity: $(uname -m)" >&2
+        exit 1
+        ;;
+    esac
+    if ! printf '%s' "$agy_sha" | grep -Eq '^[a-f0-9]{64}$'; then
+      echo "Build failed: SHA-256 required for Antigravity ACP" >&2
+      exit 1
+    fi
+    agy_tmp="$(mktemp -d)"
+    curl -fL "https://dl.google.com/agy-extensions/releases/linux/${agy_zip}" -o "${agy_tmp}/agy.zip"
+    echo "${agy_sha}  ${agy_tmp}/agy.zip" | sha256sum -c -
+    unzip -q "${agy_tmp}/agy.zip" -d "${agy_tmp}/extract"
+    agy_bin="$(find "${agy_tmp}/extract" -type f -name agy_acp_server.par | head -n 1)"
+    if [ -z "$agy_bin" ]; then
+      echo "Build failed: agy_acp_server.par not in the Antigravity archive." >&2
+      exit 1
+    fi
+    agy_src="$(dirname "$agy_bin")"
+    rm -rf "/opt/antigravity-acp/${antigravity_version}"
+    mkdir -p /opt/antigravity-acp
+    mv "$agy_src" "/opt/antigravity-acp/${antigravity_version}"
+    chmod -R a+rX "/opt/antigravity-acp/${antigravity_version}"
+    find "/opt/antigravity-acp/${antigravity_version}" -type f \( -name 'agy_acp_server.par' -o -name 'localharness_external' -o -name 'localharness_external.par' \) -exec chmod a+x {} +
+    chmod a+x "/opt/antigravity-acp/${antigravity_version}/agy_acp_server.par"
+    ln -sfn "/opt/antigravity-acp/${antigravity_version}" /opt/antigravity-acp/current
+    rm -rf "$agy_tmp"
+    antigravity_binary_path="/opt/antigravity-acp/current/agy_acp_server.par"
     ;;
-  aarch64|arm64)
-    agy_zip="agy-acp-server-${antigravity_version}-linux-arm64.zip"
-    agy_sha="$antigravity_sha256_arm64"
+  cli)
+    echo "Installing Antigravity CLI ${antigravity_version}..."
+    case "$(uname -m)" in
+      x86_64|amd64)
+        agy_url="$antigravity_url_amd64"
+        agy_sha="$antigravity_sha512_amd64"
+        ;;
+      aarch64|arm64)
+        agy_url="$antigravity_url_arm64"
+        agy_sha="$antigravity_sha512_arm64"
+        ;;
+      *)
+        echo "Unsupported architecture for Antigravity: $(uname -m)" >&2
+        exit 1
+        ;;
+    esac
+    if ! printf '%s' "$agy_sha" | grep -Eq '^[a-f0-9]{128}$'; then
+      echo "Build failed: SHA-512 required for Antigravity CLI" >&2
+      exit 1
+    fi
+    case "$agy_url" in
+      https://storage.googleapis.com/antigravity-public/antigravity-cli/*) ;;
+      *)
+        echo "Build failed: Antigravity CLI URL is outside the expected host path" >&2
+        exit 1
+        ;;
+    esac
+    agy_tmp="$(mktemp -d)"
+    curl -fL "$agy_url" -o "${agy_tmp}/cli.tar.gz"
+    echo "${agy_sha}  ${agy_tmp}/cli.tar.gz" | sha512sum -c -
+    mkdir -p "${agy_tmp}/extract"
+    tar -xzf "${agy_tmp}/cli.tar.gz" -C "${agy_tmp}/extract"
+    agy_bin="$(find "${agy_tmp}/extract" -type f -name antigravity | head -n 1)"
+    if [ -z "$agy_bin" ] || [ ! -f "$agy_bin" ]; then
+      echo "Build failed: antigravity binary not in the CLI archive." >&2
+      exit 1
+    fi
+    rm -rf "/opt/antigravity-cli/${antigravity_version}"
+    mkdir -p "/opt/antigravity-cli/${antigravity_version}"
+    install -m 0755 "$agy_bin" "/opt/antigravity-cli/${antigravity_version}/antigravity"
+    ln -sfn "/opt/antigravity-cli/${antigravity_version}" /opt/antigravity-cli/current
+    ln -sfn "/opt/antigravity-cli/current/antigravity" /usr/local/bin/antigravity
+    rm -rf "$agy_tmp"
+    antigravity_binary_path="/usr/local/bin/antigravity"
+    # Archive checksum already pins the bits. Prefer a clear --version match, but
+    # do not fail the image after a ~100MB download when the banner is noisy.
+    agy_ver_out="$(/usr/local/bin/antigravity --version 2>&1 | head -n 20 || true)"
+    echo "antigravity: ${agy_ver_out}"
+    if [ -z "$(printf '%s' "$agy_ver_out" | tr -d '[:space:]')" ]; then
+      echo "Build failed: antigravity --version produced no output" >&2
+      exit 1
+    fi
+    if ! version_token_matches "$agy_ver_out" "$antigravity_version"; then
+      echo "Warning: antigravity --version did not clearly report ${antigravity_version}; keeping the checksum-verified binary." >&2
+    fi
     ;;
   *)
-    echo "Unsupported architecture for Antigravity: $(uname -m)" >&2
+    echo "Build failed: unknown antigravity_install_kind '${antigravity_install_kind}'" >&2
     exit 1
     ;;
 esac
-agy_tmp="$(mktemp -d)"
-curl -fL "https://dl.google.com/agy-extensions/releases/linux/${agy_zip}" -o "${agy_tmp}/agy.zip"
-echo "${agy_sha}  ${agy_tmp}/agy.zip" | sha256sum -c -
-unzip -q "${agy_tmp}/agy.zip" -d "${agy_tmp}/extract"
-agy_bin="$(find "${agy_tmp}/extract" -type f -name agy_acp_server.par | head -n 1)"
-if [ -z "$agy_bin" ]; then
-  echo "Build failed: agy_acp_server.par not in the Antigravity archive." >&2
-  exit 1
-fi
-agy_src="$(dirname "$agy_bin")"
-rm -rf "/opt/antigravity-acp/${antigravity_version}"
-mkdir -p /opt/antigravity-acp
-mv "$agy_src" "/opt/antigravity-acp/${antigravity_version}"
-chmod -R a+rX "/opt/antigravity-acp/${antigravity_version}"
-find "/opt/antigravity-acp/${antigravity_version}" -type f \( -name 'agy_acp_server.par' -o -name 'localharness_external' -o -name 'localharness_external.par' \) -exec chmod a+x {} +
-chmod a+x "/opt/antigravity-acp/${antigravity_version}/agy_acp_server.par"
-ln -sfn "/opt/antigravity-acp/${antigravity_version}" /opt/antigravity-acp/current
-rm -rf "$agy_tmp"
 
 echo "Preparing the T3 browser sandbox..."
 # stdin is closed and the command is bounded so a prompt cannot hang Packer.
@@ -758,6 +931,13 @@ if ! DEBIAN_FRONTEND=noninteractive timeout 600 runuser -u "$T3_USER" -- env \
 fi
 
 if [ -f /opt/t3code-settings.json ]; then
+  if command -v jq >/dev/null 2>&1 && [ -n "$antigravity_binary_path" ]; then
+    tmp_settings="$(mktemp)"
+    jq --arg path "$antigravity_binary_path" \
+      '.providerInstances.antigravity.config.binaryPath = $path' \
+      /opt/t3code-settings.json >"$tmp_settings"
+    mv "$tmp_settings" /opt/t3code-settings.json
+  fi
   cp /opt/t3code-settings.json "${T3_HOME}/.t3/userdata/settings.json"
 fi
 chown -R "${T3_USER}:${T3_USER}" "$T3_HOME"

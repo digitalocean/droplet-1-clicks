@@ -55,8 +55,8 @@ t3code-24-04/
 
 - T3 Code itself is the current stable GitHub release, unless `application_version` is set to a specific release.
 - Claude, Codex, OpenCode, Pi, and fx are the newest release inside that T3 Code version's compatibility range (`model-manifest.json`).
-- Cursor and Grok use their current installers, then the build rejects them if they fall outside that range.
-- Antigravity's version and checksums come from that T3 Code release's `antigravityRelease.ts`. That file is the binary T3 Code installs. A `recommendedRange` in `model-manifest.json` can name an older build; this image follows the release file and rejects any other version.
+- Cursor uses its current installer, then the build rejects it if it falls outside that range. Grok uses its current installer too; when the T3 release still publishes a Grok compatibility range the build enforces it, otherwise the installed version is accepted as-is.
+- Antigravity follows the T3 release: legacy releases that pin `ANTIGRAVITY_RELEASE_VERSION` in `antigravityRelease.ts` install that ACP zip (SHA-256); newer releases install Google's native CLI from the channel manifests (URL + SHA-512). Either way the build rejects a version outside that T3 release's `recommendedRange`.
 - Node.js is the current Node 22 release. The build rejects anything older than 22.23.4 (CVE-2026-111497). Pi needs 22.19.0, so that floor covers it.
 
 Set a variable to an exact version to override that resolution. An override outside the T3 Code range fails the build.
@@ -98,4 +98,4 @@ Packer validation and the snapshot build were not run for this change. After a b
 - `https://<droplet-ip>` reaches the pairing screen
 - `/root/.t3code-pairing.txt` is mode `600` and differs per droplet
 - A droplet created with `MODEL_ACCESS_KEY` skips the wizard and writes `/var/lib/digitalocean/t3code-inference-configured`
-- `claude`, `codex`, `cursor-agent`, `grok`, `opencode`, `pi`, `muse`, `fx`, and `/opt/antigravity-acp/current/agy_acp_server.par` exist
+- `claude`, `codex`, `cursor-agent`, `grok`, `opencode`, `pi`, `muse`, and `fx` exist under `/usr/local/bin`, plus either `/usr/local/bin/antigravity` (native CLI) or `/opt/antigravity-acp/current/agy_acp_server.par` (legacy ACP)
