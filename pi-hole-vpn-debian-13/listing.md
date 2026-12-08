@@ -11,7 +11,7 @@ Pi-hole VPN gives you an on-demand VPN that you own and manage, with:
 - **WireGuard** for modern, fast VPN connectivity
 - **Pi-hole** for DNS-level ad and tracker blocking
 - **Unbound** as a local recursive resolver (no need to forward all queries to
-  Google, Cloudflare, or OpenDNS)
+Google, Cloudflare, or OpenDNS)
 
 Connect from the official WireGuard apps by scanning the QR codes shown on first
 SSH login.
@@ -27,11 +27,22 @@ SSH login.
 
 ## Included System Components
 
-- **Debian 13** — base operating system
+Verified on a rebuilt image (2026-12-08):
+
+| Software | Version |
+|----------|---------|
+| Debian | 13 (trixie) |
+| Pi-hole Core | 6.6 |
+| Pi-hole Web | 6.6.1 |
+| Pi-hole FTL | 6.9 |
+| WireGuard tools | 1.0.20210914 |
+| Unbound | 1.26.2 |
+| iptables-persistent | 1.0.23 |
+| qrencode | 4.1.1 |
+
 - **WireGuard** — VPN server on UDP `51820` (alternate client ports `1194` / `123` redirected)
-- **Pi-hole** (Core / Web / FTL) — ad-blocking DNS; versions pinned in `template.json`
-  (`application_version`, `web_version`, `ftl_version`) and recorded on the Droplet in
-  `/var/lib/digitalocean/application.info` (admin UI over the VPN at `http://pi.hole/admin`)
+- **Pi-hole** — ad-blocking DNS; admin UI over the VPN at `http://pi.hole/admin` (pins also in
+`/var/lib/digitalocean/application.info`)
 - **Unbound** — recursive DNS on localhost port `5335`
 - **iptables-persistent** — host firewall locked down to SSH + WireGuard
 - **qrencode** — MOTD QR codes for WireGuard client import
@@ -40,15 +51,18 @@ SSH login.
 
 1. Create a Droplet from this 1-Click (1 GB recommended).
 2. SSH in as soon as the Droplet is reachable: `ssh root@your_droplet_ip`
+
    (SSH is available during first-boot; setup continues in the background.)
 3. First-boot finishes WireGuard keys, Unbound, and Pi-hole — typically
+
    **5–15 minutes** on a 1 GB Droplet. Watch progress with:
-   `tail -f /var/log/pi-hole-vpn-onboot.log`
+     `tail -f /var/log/pi-hole-vpn-onboot.log`
 4. When the MOTD shows WireGuard QR codes, scan the **DNS Only** and/or
+
    **Full VPN** profiles with the [WireGuard app](https://www.wireguard.com/install/).
 5. Connect to the VPN, then open `http://pi.hole/admin` and sign in with the
-   password shown in the MOTD (also stored in `/root/.pihole_password`).
 
+   password shown in the MOTD (also stored in `/root/.pihole_password`).
 
 ### Reserved / Floating IPs
 
@@ -90,7 +104,19 @@ systemctl restart pihole-FTL
 ## Security notes
 
 - The Pi-hole admin UI and DNS are **not** exposed on the public interface; only
-  SSH (22/tcp) and WireGuard (51820/udp, plus redirects) are reachable from the
-  internet.
+SSH (22/tcp) and WireGuard (51820/udp, plus redirects) are reachable from the
+internet.
 - WireGuard private keys and the Pi-hole admin password are generated on first
-  boot and are unique per Droplet.
+boot and are unique per Droplet.
+
+## Additional links
+
+- Pi-hole documentation: https://docs.pi-hole.net/
+- Pi-hole discourse / community: https://discourse.pi-hole.net/
+- Pi-hole GitHub (Core): https://github.com/pi-hole/pi-hole
+- WireGuard install (clients): https://www.wireguard.com/install/
+- WireGuard documentation: https://www.wireguard.com/
+- Unbound documentation: https://unbound.docs.nlnetlabs.nl/en/latest/
+- Image source (droplet-1-clicks): https://github.com/digitalocean/droplet-1-clicks/tree/master/pi-hole-vpn-debian-13
+- DigitalOcean support: https://www.digitalocean.com/support
+- DigitalOcean community: https://www.digitalocean.com/community
