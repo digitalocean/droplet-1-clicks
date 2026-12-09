@@ -17,10 +17,10 @@ Deploy [Temporal](https://temporal.io/) — the open-source durable execution pl
 
 | Workload | RAM | CPU | Disk |
 |----------|-----|-----|------|
-| Minimum | 2 GB | 1 vCPU | 50 GB |
+| Minimum | 4 GB | 2 vCPU | 50 GB |
 | Recommended | 4 GB | 2 vCPU | 80 GB+ |
 
-This 1-Click defaults to a **2 vCPU / 4 GB** Droplet.
+This 1-Click defaults to a **2 vCPU / 4 GB** Droplet (Postgres + Elasticsearch + Temporal). Do not use smaller sizes — first boot is unreliable under 4 GB.
 
 ## Getting Started
 
