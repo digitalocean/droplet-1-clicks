@@ -40,6 +40,7 @@ Application Details:
     Application Path: /opt/rails-app
     Environment File: /opt/rails-app/.env
     Secret Key Base: ${RAILS_SECRET_KEY_BASE}
+    Rails Master Key: ${RAILS_MASTER_KEY}
 
 Nginx Configuration:
     Config File: /opt/rails-app/nginx.conf

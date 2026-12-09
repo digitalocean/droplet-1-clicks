@@ -197,6 +197,7 @@ chown -R 1000:1000 /opt/rails-app
 cat > /root/.digitalocean_passwords << EOF
 RAILS_SECRET_KEY_BASE=${PLACEHOLDER}
 POSTGRES_PASSWORD=${PLACEHOLDER}
+RAILS_MASTER_KEY=${PLACEHOLDER}
 EOF
 chmod 600 /root/.digitalocean_passwords
 

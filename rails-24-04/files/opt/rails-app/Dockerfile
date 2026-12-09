@@ -21,13 +21,16 @@ RUN bundle config --global frozen 1 && \
 COPY . .
 
 # Rewrite credentials.yml.enc only when it is missing or not decryptable with
-# this Droplet's key, then drop the key. Runtime receives RAILS_MASTER_KEY.
+# this Droplet's key. Keep master.key through assets:precompile (require_master_key).
+# Runtime receives RAILS_MASTER_KEY; key is removed before the final stage.
 RUN test -s config/master.key && \
-    bundle exec ruby regenerate-credentials.rb && \
-    rm -f config/master.key config/master.key.image-sha256
+    bundle exec ruby regenerate-credentials.rb
 
-# Precompile assets
+# Precompile assets (master.key still present for credentials boot)
 RUN SECRET_KEY_BASE=dummy bundle exec rake assets:precompile
+
+# Drop key (and fingerprint) so the final image does not contain them
+RUN rm -f config/master.key config/master.key.image-sha256
 
 FROM ruby:{{RUBY_VERSION}}-slim
 

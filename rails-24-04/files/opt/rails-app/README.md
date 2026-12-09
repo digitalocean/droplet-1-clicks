@@ -55,7 +55,7 @@ The application runs three Docker containers:
 
 ## Environment Configuration
 
-`SECRET_KEY_BASE`, `POSTGRES_PASSWORD`, `RAILS_MASTER_KEY`, and `config/master.key` are generated uniquely on first boot for this Droplet.
+`SECRET_KEY_BASE`, `POSTGRES_PASSWORD`, `RAILS_MASTER_KEY`, and `config/master.key` are generated uniquely on first boot for this Droplet. The same values are also written to `/root/.digitalocean_passwords` (MOTD sources that file).
 
 Edit `/opt/rails-app/.env` to modify configuration:
 
