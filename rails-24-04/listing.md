@@ -29,9 +29,10 @@ Ruby on Rails with Docker on Ubuntu 24.04 provides a modern, containerized devel
 
 ### Accessing Your Application
 
-- **Web Interface**: `http://your-droplet-ip/`
-- **Direct Rails Access**: `http://your-droplet-ip:3000/` (if needed)
+- **Web Interface**: `http://your-droplet-ip/` (Nginx on 80/443)
 - **SSH Access**: `ssh root@your-droplet-ip`
+
+Rails listens on port 3000 only inside the Docker network (reached by Nginx). It is not published on the public IP.
 
 ### Management Commands
 
@@ -80,7 +81,7 @@ docker-compose exec web bundle exec rails console
 ```
 ┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
 │     Nginx       │───▶│   Rails App     │───▶│   PostgreSQL    │
-│  (Port 80/443)  │    │   (Port 3000)   │    │   (Port 5432)   │
+│  (Port 80/443)  │    │ (internal 3000) │    │ (internal 5432) │
 │  Reverse Proxy  │    │  Puma Server    │    │    Database     │
 └─────────────────┘    └─────────────────┘    └─────────────────┘
 ```
