@@ -50,6 +50,20 @@ if [ -z "${admintools_pin}" ]; then
   exit 1
 fi
 
+# Dynamic UI floor: Chrome 158+ blanks Temporal UI < 2.56.4 (CSP).
+# Keep ops compose/.env when TEMPORAL_UI_VERSION >= 2.56.4; raise only when lower/missing.
+ui_min="2.56.4"
+ui_pin="$(read_env TEMPORAL_UI_VERSION || true)"
+ui_pin="${ui_pin#v}"
+if [ -z "${ui_pin}" ] || [ "${ui_pin}" = "latest" ] ||
+   [ "$(printf '%s\n%s\n' "${ui_pin}" "${ui_min}" | sort -V | head -1)" != "${ui_min}" ]; then
+  echo "temporal: raising TEMPORAL_UI_VERSION from '${ui_pin:-empty}' to ${ui_min} (min floor)"
+  set_env TEMPORAL_UI_VERSION "${ui_min}"
+  ui_pin="${ui_min}"
+else
+  echo "temporal: keeping compose/.env TEMPORAL_UI_VERSION=${ui_pin} (>= ${ui_min})"
+fi
+
 # First boot replaces this with a per-droplet random secret before startup.
 set_env POSTGRES_PASSWORD PLACEHOLDER_WILL_BE_REPLACED_ON_FIRST_BOOT
 set_env TEMPORAL_LOCAL_CERT_DIR /srv/temporal/certs/public
@@ -70,7 +84,7 @@ systemctl start docker
 mkdir -p /srv/temporal/certs/public /srv/temporal/certs/private
 
 cd "${TEMPORAL_DIR}"
-echo "==> Pulling Temporal stack images (server ${temporal_version}, admin-tools ${admintools_pin})..."
+echo "==> Pulling Temporal stack images (server ${temporal_version}, admin-tools ${admintools_pin}, ui ${ui_pin})..."
 docker compose pull
 
-echo "temporal: using compose/.env TEMPORAL_VERSION=${temporal_version} and pulled images"
+echo "temporal: using compose/.env TEMPORAL_VERSION=${temporal_version} UI=${ui_pin} and pulled images"
