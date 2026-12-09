@@ -1,0 +1,40 @@
+#!/bin/sh
+#
+# Configured as part of the DigitalOcean 1-Click Image build process
+
+myip=$(hostname -I | awk '{print$1}')
+cat <<EOF
+********************************************************************************
+
+Welcome to Percona Monitoring and Management 3 (PMM3).
+
+Access the PMM web interface at: https://$myip/
+  Default username: admin
+  Default password: admin  (change this immediately)
+
+DigitalOcean Managed Database helper:
+  python3 /root/pmm-do.py
+
+Service management:
+  Status:  docker ps --filter name=pmm-server
+  Logs:    docker logs -f pmm-server
+  Restart: docker restart pmm-server
+
+After PMM upgrades, re-run the nginx HTTP/2 mitigation:
+  /var/lib/digitalocean/pmm-mitigate-nginx2root.sh
+
+Security & Firewall:
+  UFW firewall is enabled with these open ports:
+    - 22 (SSH)
+    - 443 (HTTPS / PMM Web UI)
+  Docker-published ports are filtered via DOCKER-USER. PMM publishes
+  443:8443, so the matching ufw route allow uses container port 8443.
+  Extra -p / compose publishes need ufw route allow on the *container*
+  port, e.g. ufw route allow proto tcp from any to any port 6379
+  (or bind 127.0.0.1:<host>:<container> / use a Cloud Firewall).
+
+Docs: https://docs.percona.com/percona-monitoring-and-management/
+
+********************************************************************************
+To delete this message of the day: rm -rf $(readlink -f ${0})
+EOF
