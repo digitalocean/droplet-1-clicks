@@ -31,6 +31,20 @@ DOCKERFILE=$(resolve_file "$DEFAULT_DOCKERFILE" "$KEYCLOAK_DIR/files/var/digital
 ONBOOT=$(resolve_file "$DEFAULT_ONBOOT" "$KEYCLOAK_DIR/files/var/lib/cloud/scripts/per-instance/001_onboot")
 MOTD=$(resolve_file "$DEFAULT_MOTD" "$KEYCLOAK_DIR/files/etc/update-motd.d/99-one-click")
 NGX=$(resolve_file "$DEFAULT_NGX" "$KEYCLOAK_DIR/files/etc/nginx/sites-available/keycloak")
+# Packer uploads scripts to a temp dir (sibling 020-ufw.sh may be absent).
+# Prefer source checks when the repo/script layout is present; else live UFW state.
+UFW_SCRIPT=""
+if [ -f "$KEYCLOAK_DIR/scripts/020-ufw.sh" ]; then
+  UFW_SCRIPT="$KEYCLOAK_DIR/scripts/020-ufw.sh"
+elif [ -f "$KEYCLOAK_DIR/template.json" ]; then
+  # Repo layout without the UFW script means the Packer script list would break.
+  echo "regression: missing $KEYCLOAK_DIR/scripts/020-ufw.sh (required by template.json)" >&2
+  exit 1
+fi
+LISTING=""
+if [ -f "$KEYCLOAK_DIR/listing.md" ]; then
+  LISTING="$KEYCLOAK_DIR/listing.md"
+fi
 
 # Remove bash/sh comments (# to EOL) for semantic greps only.
 strip_shell_comments() {
@@ -92,6 +106,76 @@ run_regression_checks() {
     echo "regression: nginx must expose /.well-known for certbot" >&2
     return 1
   fi
+  if grep -qE 'listen[[:space:]]+9001|https://\$host:9000' "$NGX"; then
+    echo "regression: nginx must not expose/redirect management port 9000/9001" >&2
+    return 1
+  fi
+
+  if strip_shell_comments "$ONBOOT" | grep -qE 'ufw allow[[:space:]]+9000'; then
+    echo "regression: onboot must not publicly allow management port 9000" >&2
+    return 1
+  fi
+  if ! grep -qE 'KC_HTTP_MANAGEMENT_HOST=127\.0\.0\.1' "$ONBOOT"; then
+    echo "regression: onboot must bind Keycloak management to 127.0.0.1" >&2
+    return 1
+  fi
+  if ! grep -qi 'DOCKER-USER' "$MOTD"; then
+    echo "regression: MOTD must document DOCKER-USER filtering for Docker publishes" >&2
+    return 1
+  fi
+  if [ -n "$LISTING" ]; then
+    if ! grep -qi 'DOCKER-USER' "$LISTING"; then
+      echo "regression: listing.md must document DOCKER-USER filtering" >&2
+      return 1
+    fi
+    if grep -qiE 'allows? only.*(8443 and 9000|9000 and 8443)|Keycloak \(ports 8443 and 9000\)' "$LISTING"; then
+      echo "regression: listing.md must not advertise public UFW allow for management port 9000" >&2
+      return 1
+    fi
+    if ! grep -qE '8443' "$LISTING"; then
+      echo "regression: listing.md must document Keycloak HTTPS port 8443" >&2
+      return 1
+    fi
+  fi
+
+  # MP-9247: DOCKER-USER installed + only intended public Keycloak port (8443).
+  if [ -n "$UFW_SCRIPT" ]; then
+    if ! sh -n "$UFW_SCRIPT"; then
+      echo "regression: sh -n failed for $UFW_SCRIPT" >&2
+      return 1
+    fi
+    if ! grep -q 'install-ufw-docker-user.sh' "$UFW_SCRIPT"; then
+      echo "regression: 020-ufw.sh must install DOCKER-USER via install-ufw-docker-user.sh" >&2
+      return 1
+    fi
+    if ! grep -q 'ufw allow 8443/tcp' "$UFW_SCRIPT"; then
+      echo "regression: 020-ufw.sh must allow Keycloak HTTPS 8443" >&2
+      return 1
+    fi
+    if strip_shell_comments "$UFW_SCRIPT" | grep -qE 'ufw allow[[:space:]]+9000'; then
+      echo "regression: 020-ufw.sh must not publicly allow management port 9000" >&2
+      return 1
+    fi
+  elif [ -f /etc/ufw/after.rules ]; then
+    if ! grep -q '^:DOCKER-USER' /etc/ufw/after.rules && ! grep -q 'DOCKER-USER' /etc/ufw/after.rules; then
+      echo "regression: /etc/ufw/after.rules missing DOCKER-USER (020-ufw.sh must run first)" >&2
+      return 1
+    fi
+    if command -v ufw >/dev/null 2>&1; then
+      ufw_status=$(ufw status || true)
+      if ! printf '%s\n' "$ufw_status" | grep -qE '(^| )8443(/tcp)?([[:space:]]|$)'; then
+        echo "regression: ufw status must allow 8443" >&2
+        return 1
+      fi
+      if printf '%s\n' "$ufw_status" | grep -qE '(^| )9000(/tcp)?([[:space:]]|$)'; then
+        echo "regression: ufw status must not allow management port 9000" >&2
+        return 1
+      fi
+    fi
+  else
+    echo "regression: neither 020-ufw.sh source nor /etc/ufw/after.rules available for DOCKER-USER checks" >&2
+    return 1
+  fi
 
   if onboot_sets_kc_proxy_headers "$ONBOOT"; then
     echo "regression: onboot must not pass -e KC_PROXY_HEADERS=... (direct :8443 exposed; comments are ok)" >&2
@@ -121,7 +205,15 @@ run_regression_checks() {
   umask 077
   echo test >"$tmpfile"
   local perm
-  perm=$(stat -c '%a' "$tmpfile")
+  if perm=$(stat -c '%a' "$tmpfile" 2>/dev/null); then
+    :
+  elif perm=$(stat -f '%OLp' "$tmpfile" 2>/dev/null); then
+    :
+  else
+    echo "regression: unable to read mode bits for umask check" >&2
+    rm -f "$tmpfile"
+    return 1
+  fi
   rm -f "$tmpfile"
   if [ "$perm" != "600" ]; then
     echo "regression: expected umask 077 to yield 600 file, got ${perm}" >&2

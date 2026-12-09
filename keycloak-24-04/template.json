@@ -70,9 +70,9 @@
       ],
       "scripts": [
         "keycloak-24-04/scripts/01-keycloak.sh",
+        "keycloak-24-04/scripts/020-ufw.sh",
         "keycloak-24-04/scripts/99-keycloak-regression.sh",
         "common/scripts/018-force-ssh-logout.sh",
-        "common/scripts/014-ufw-nginx.sh",
         "common/scripts/020-application-tag.sh",
         "common/scripts/900-cleanup.sh"
       ]
