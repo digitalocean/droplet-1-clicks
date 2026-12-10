@@ -1,15 +1,18 @@
 #!/bin/sh
 set -e
 
-# Install latest phpMyAdmin from upstream (same pattern as phpmyadmin-24-04).
+# Install phpMyAdmin from upstream at a single pinned version (no Ubuntu package overlay).
 # No Apache package — WordPress uses Caddy + PHP-FPM.
-wget -q -O /tmp/phpMyAdmin-latest-all-languages.tar.gz \
-  https://www.phpmyadmin.net/downloads/phpMyAdmin-latest-all-languages.tar.gz
+: "${phpmyadmin_version:?phpmyadmin_version must be set (e.g. 5.2.3)}"
 
+wget -q -O /tmp/phpmyadmin.tar.gz \
+  "https://files.phpmyadmin.net/phpMyAdmin/${phpmyadmin_version}/phpMyAdmin-${phpmyadmin_version}-all-languages.tar.gz"
+
+rm -rf /usr/share/phpmyadmin
 mkdir -p /tmp/phpmyadmin-extract /usr/share/phpmyadmin
-tar xzf /tmp/phpMyAdmin-latest-all-languages.tar.gz -C /tmp/phpmyadmin-extract
+tar xzf /tmp/phpmyadmin.tar.gz -C /tmp/phpmyadmin-extract
 cp -a /tmp/phpmyadmin-extract/phpMyAdmin-*-all-languages/. /usr/share/phpmyadmin/
-rm -rf /tmp/phpMyAdmin-latest-all-languages.tar.gz /tmp/phpmyadmin-extract
+rm -rf /tmp/phpmyadmin.tar.gz /tmp/phpmyadmin-extract
 
 # Permissions: broad tree first, then lock down tmp (order matters)
 chmod -R 755 /usr/share/phpmyadmin
