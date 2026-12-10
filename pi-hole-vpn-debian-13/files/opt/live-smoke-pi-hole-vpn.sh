@@ -40,6 +40,12 @@ fi
 echo
 
 echo "-- 2. Services"
+# Base unit must be loadable — drop-in alone yields "could not be found".
+if systemctl cat pihole-FTL >/dev/null 2>&1; then
+  ok "pihole-FTL.service unit present"
+else
+  bad "pihole-FTL.service unit missing"
+fi
 for unit in wg-quick@wg0 unbound pihole-FTL; do
   if systemctl is-active --quiet "${unit}"; then
     ok "${unit} is active"
