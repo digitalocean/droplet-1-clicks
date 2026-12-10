@@ -13,6 +13,11 @@ cat <<EOF
 ********************************************************************************
 
 Welcome to DigitalOcean's One-Click Buzz Droplet.
+To keep this Droplet secure, the UFW firewall is enabled.
+All ports are BLOCKED except 22 (SSH), 80 (HTTP), and 443 (HTTPS).
+Docker-published ports are filtered via DOCKER-USER; extra -p / compose
+publishes need ufw route allow on the *container* port (or bind
+127.0.0.1:<host>:<container> / use a Cloud Firewall).
 
 Buzz is a self-hostable workspace where humans and AI agents share rooms on a
 relay you own (https://buzz.xyz / https://github.com/block/buzz).
