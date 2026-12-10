@@ -37,6 +37,8 @@ jobs:
         uses: anthropics/claude-plugins-official/plugins/claude-security@d0d514288960e7a78e1a76e4a3ec694416458726 # v0.13.0
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          # The default, Fable, costs several times as much per scan.
+          model: opus
           # Findings only. Authors draft fixes in their own Claude Code session with /claude-security.
           suggest_patches: "false"
           # Fails on any CRITICAL, HIGH or MEDIUM finding. It blocks merges only while
