@@ -15,6 +15,9 @@ concurrency:
   cancel-in-progress: ${{ github.event.action != 'edited' || github.event.changes.base != null }}
 
 jobs:
+  # Required status check on master: keep this job's name. Path filters would leave the check
+  # pending on PRs they skip; schedule: or workflow_dispatch: here could turn it green without
+  # a scan of the PR, so keep those in a separate workflow with a different job name.
   claude-security:
     # Skips Dependabot's runs on branches of this repository. Skipped runs pass.
     if: >-
@@ -36,9 +39,9 @@ jobs:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           # Findings only. Authors draft fixes in their own Claude Code session with /claude-security.
           suggest_patches: "false"
-          # Report-only while we compare it with the manual /review-security step.
-          # Switch to "high" (and make this job a required check) to block merges.
-          fail_on: never
+          # Fails on any CRITICAL, HIGH or MEDIUM finding. It blocks merges only while
+          # this job is a required status check on master.
+          fail_on: medium
 
       # Without this step, "Re-run all jobs" posts the comments again.
       - name: Receipt ${{ steps.claude-security.outputs.receipt }}
