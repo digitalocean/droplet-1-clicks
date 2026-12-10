@@ -22,10 +22,9 @@ Ruby on Rails with Docker on Ubuntu 24.04 provides a modern, containerized devel
 ### Initial Setup
 
 1. **Create your Droplet** with the Ruby on Rails one-click application
-2. **Wait 2-3 minutes** for the automatic setup to complete
-3. **Visit your droplet's IP address** in a web browser
-4. **You'll see a loading page** while the application initializes
-5. **Once ready**, you'll be redirected to the Rails welcome page
+2. **Visit your droplet's IP address** in a web browser — you'll see a loading page while first boot builds containers and rotates secrets
+3. **Wait for setup to finish** — first boot builds the Rails Docker image on the Droplet and can take several minutes
+4. **Once ready**, you'll be redirected to the Rails welcome page
 
 ### Accessing Your Application
 
