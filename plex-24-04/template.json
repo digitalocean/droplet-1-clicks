@@ -4,7 +4,7 @@
     "image_name": "plex-24-04-snapshot-{{timestamp}}",
     "apt_packages": "apt-transport-https ca-certificates curl software-properties-common jq docker.io docker-compose-v2 fail2ban gnupg",
     "application_name": "Plex Media Server",
-    "application_version": "1.43.4.10903-e5521bd8c"
+    "application_version": "1.43.6.11212-fa660d0cd"
   },
   "sensitive-variables": ["do_api_token"],
   "builders": [
@@ -72,7 +72,7 @@
       ],
       "scripts": [
         "plex-24-04/scripts/010-plex.sh",
-        "common/scripts/014-ufw-http.sh",
+        "plex-24-04/scripts/014-ufw-plex.sh",
         "common/scripts/018-force-ssh-logout.sh",
         "common/scripts/020-application-tag.sh",
         "common/scripts/900-cleanup.sh"

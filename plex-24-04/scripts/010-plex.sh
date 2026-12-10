@@ -4,8 +4,7 @@ set -e
 
 echo "Starting Plex Media Server installation..."
 
-# Firewall: SSH/HTTP/HTTPS via common/scripts/014-ufw-http.sh; open Plex remote-access port
-ufw allow 32400/tcp
+# Firewall: SSH/HTTP/HTTPS/32400 + DOCKER-USER via plex-24-04/scripts/014-ufw-plex.sh
 
 systemctl enable docker
 systemctl start docker

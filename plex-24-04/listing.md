@@ -114,7 +114,7 @@ docker restart plex
 | Plex Media Server | Streams personal media to Plex clients |
 | Caddy | Reverse proxy with automatic Let's Encrypt TLS on 80/443 |
 | Docker | Runs the official Plex container |
-| UFW | Firewall with ports 22, 80, 443, and 32400 open |
+| UFW | Firewall with ports 22, 80, 443, and 32400 open; Docker publishes filtered via DOCKER-USER |
 | fail2ban | Protects SSH from brute-force attempts |
 
 ## Important Ports
@@ -127,6 +127,12 @@ docker restart plex
 | 32400/tcp | Direct Plex access / remote streaming (localhost-only until claim; opened by `/opt/enable-plex-proxy.sh`) |
 
 Only `32400/tcp` is published from the container for remote access MVP. Extra Plex discovery ports (DLNA / GDM UDP such as 1900, 32410–32414) are not exposed by default; enable them only if you need LAN discovery features.
+
+Docker-published ports are filtered via DOCKER-USER. Extra `-p` / compose publishes need `ufw route allow` on the **container** port (or bind `127.0.0.1:<host>:<container>` / use a Cloud Firewall). Example for a custom app published as `3000:3000`:
+
+```bash
+ufw route allow proto tcp from any to any port 3000 comment 'Custom App'
+```
 
 ## Documentation
 
