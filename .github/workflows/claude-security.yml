@@ -22,9 +22,7 @@ jobs:
       || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-24.04 # Only GitHub-hosted Linux runners are supported.
     timeout-minutes: 240
-    outputs:
-      report: ${{ steps.claude-security.outputs.report }}
-    steps: &steps
+    steps:
       - uses: actions/checkout@v5
         with:
           ref: ${{ github.event.pull_request.head.sha }}
@@ -36,8 +34,8 @@ jobs:
         uses: anthropics/claude-plugins-official/plugins/claude-security@d0d514288960e7a78e1a76e4a3ec694416458726 # v0.13.0
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
-          suggest_patches: later
-          report: ${{ needs.claude-security.outputs.report }}
+          # Findings only. Authors draft fixes in their own Claude Code session with /claude-security.
+          suggest_patches: "false"
           # Report-only while we compare it with the manual /review-security step.
           # Switch to "high" (and make this job a required check) to block merges.
           fail_on: never
@@ -46,11 +44,3 @@ jobs:
       - name: Receipt ${{ steps.claude-security.outputs.receipt }}
         if: always()
         run: "true"
-
-  # Posts suggested fixes as a second review after the first job ends.
-  claude-security-fixes:
-    needs: claude-security
-    if: ${{ !cancelled() && needs.claude-security.outputs.report != '' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 240
-    steps: *steps
