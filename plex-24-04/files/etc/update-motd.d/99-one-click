@@ -10,6 +10,12 @@ Welcome to Plex Media Server
 
 Stream your personal media library to nearly any device.
 
+To keep this Droplet secure, the UFW firewall is enabled.
+All ports are BLOCKED except 22 (SSH), 80 (HTTP), 443 (HTTPS), and 32400 (Plex).
+Docker-published ports are filtered via DOCKER-USER; extra -p / compose
+publishes need ufw route allow on the *container* port (or bind
+127.0.0.1:<host>:<container> / use a Cloud Firewall).
+
 Access:
 
   Setup / claim status:  https://$myip

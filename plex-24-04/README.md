@@ -25,7 +25,7 @@ packer build \
 - Docker and Docker Compose
 - Caddy reverse proxy with Let's Encrypt shortlived TLS (ports 80/443)
 - Setup-pending page until claim (prevents public claim takeover via reverse proxy)
-- UFW (SSH, HTTP/HTTPS, Plex port 32400 after claim)
+- UFW (SSH, HTTP/HTTPS, Plex port 32400); Docker-published ports filtered via DOCKER-USER (MP-9247 / MP-9295)
 - fail2ban
 
 ## Suggested Droplet size
