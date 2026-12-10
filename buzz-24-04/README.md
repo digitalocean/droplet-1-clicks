@@ -12,7 +12,8 @@ buzz-24-04/
 ├── README.md
 ├── listing.md
 ├── scripts/
-│   └── 010-buzz.sh
+│   ├── 010-buzz.sh
+│   └── 014-ufw-buzz.sh
 └── files/
     ├── etc/
     │   ├── caddy/
@@ -54,7 +55,8 @@ make build-buzz-24-04
 - Postgres 17.10, Redis 7.4.10, MinIO (compose sidecars; path-style S3 addressing)
 - Docker CE + Compose plugin
 - Caddy → `127.0.0.1:3000` with Let's Encrypt shortlived TLS by IP
-- UFW (SSH + HTTP/HTTPS), fail2ban
+- UFW (SSH + HTTP/HTTPS); Docker-published ports filtered via DOCKER-USER (MP-9247 / MP-9282)
+- fail2ban
 
 ## First Boot
 
@@ -68,7 +70,7 @@ make build-buzz-24-04
 
 ## Version Pinning
 
-Edit `application_version` in `template.json` (relay semver, e.g. `0.2.0`). The install script sets `BUZZ_IMAGE=ghcr.io/block/buzz:<version>` and pre-pulls that tag.
+Edit `application_version` in `template.json` (relay semver, e.g. `0.3.0`). The install script sets `BUZZ_IMAGE=ghcr.io/block/buzz:<version>` and pre-pulls that tag.
 
 ## License
 
