@@ -213,10 +213,25 @@ Each cluster type has specific connection requirements. Refer to the Conduktor C
 1. **Change Default Password** - Immediately change the admin password after first login
 2. **Use Strong Passwords** - Generate strong, unique passwords for all accounts
 3. **Enable HTTPS** - Set up a reverse proxy (nginx/traefik) with SSL certificates for production use
-4. **Firewall Configuration** - The droplet is configured with UFW firewall allowing only necessary ports
+4. **Firewall Configuration** - UFW allows only SSH and Conduktor Console (8080); Docker publishes are filtered via DOCKER-USER
 5. **Regular Updates** - Keep Conduktor Console updated using the update script
 6. **Backup Database** - Regularly backup the PostgreSQL data volume
 7. **Access Control** - Use RBAC features to limit user access appropriately
+
+### Firewall Configuration
+
+UFW is pre-configured with the following ports:
+
+- **22** (SSH) — rate-limited
+- **8080** (Conduktor Console UI)
+
+Docker-published ports are filtered via DOCKER-USER. Conduktor publishes `8080:8080`, so the matching `ufw route allow` uses container port **8080**. Extra `-p` / compose publishes need a route allow on the **container** port (or bind `127.0.0.1:<host>:<container>` / use a Cloud Firewall), for example:
+
+```bash
+ufw route allow proto tcp from any to any port 6379 comment 'Custom App'
+```
+
+Docker API ports **2375/2376** are not opened. Ports **80** and **443** are not opened by default (nothing in the compose stack publishes them).
 
 ## Data Persistence
 

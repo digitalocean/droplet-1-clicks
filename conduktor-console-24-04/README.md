@@ -104,7 +104,7 @@ The entire build process typically takes 10-15 minutes.
 1. **System Preparation**
    - Update system packages
    - Install Docker, Docker Compose, and dependencies
-   - Configure UFW firewall (allow ports 8080, 80, 443, SSH)
+   - Configure UFW firewall (allow port 8080 + SSH; install DOCKER-USER)
    - Create directory structure at `/opt/conduktor`
 
 2. **File Deployment**
@@ -189,9 +189,13 @@ All scripts are executable and include user-friendly output.
 
 UFW is configured to allow:
 - Port 8080 (Conduktor Console HTTP)
-- Port 80 (Reserved for future HTTPS setup)
-- Port 443 (Reserved for future HTTPS setup)
 - SSH with rate limiting (prevents brute force)
+
+Docker-published ports are filtered via DOCKER-USER. Conduktor publishes
+`8080:8080`, so the matching `ufw route allow` uses container port **8080**.
+Extra `-p` / compose publishes need a route allow on the **container** port
+(or bind `127.0.0.1:<host>:<container>` / use a Cloud Firewall). Docker API
+ports **2375/2376** are not opened.
 
 ### Secret Generation
 

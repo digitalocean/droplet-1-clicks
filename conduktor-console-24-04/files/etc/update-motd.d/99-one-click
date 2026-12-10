@@ -37,6 +37,16 @@ Useful Commands:
   Update Conduktor:  /opt/conduktor/update-conduktor.sh
   View Logs:         /opt/conduktor/logs-conduktor.sh
 
+Security & Firewall:
+  UFW firewall is enabled with these open ports:
+    - 22 (SSH)
+    - 8080 (Conduktor Console)
+  Docker-published ports are filtered via DOCKER-USER. Conduktor publishes
+  8080:8080, so the matching ufw route allow uses container port 8080.
+  Extra -p / compose publishes need ufw route allow on the *container* port,
+  e.g. ufw route allow proto tcp from any to any port 6379
+  (or bind 127.0.0.1:<host>:<container> / use a Cloud Firewall).
+
 Documentation:
   https://docs.conduktor.io/
 
