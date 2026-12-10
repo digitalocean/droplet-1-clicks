@@ -1,0 +1,34 @@
+#!/bin/bash
+set -euo pipefail
+
+exec > >(tee /var/log/one_click_setup.log) 2>&1
+
+unlock_ssh() {
+    # Always clear the marketplace ForceCommand so a later failure cannot brick SSH.
+    sed -e '/Match User root/d' \
+        -e '/.*ForceCommand.*droplet.*/d' \
+        -i /etc/ssh/sshd_config || true
+    systemctl restart ssh || true
+}
+trap unlock_ssh EXIT
+
+# Generate a unique application-user password at first boot (not baked into the image)
+umask 077
+PASSWORD="$(openssl rand -hex 16)"
+cat > /root/.digitalocean_passwords <<EOM
+TANSTACK_USER=tanstack
+TANSTACK_USER_PASSWORD=${PASSWORD}
+EOM
+
+# shellcheck disable=SC1091
+source /root/.digitalocean_passwords
+
+echo "${TANSTACK_USER}:${TANSTACK_USER_PASSWORD}" | chpasswd -
+
+# Ensure Nginx and the sample app are running
+systemctl enable --now nginx || systemctl restart nginx
+su - tanstack -c "pm2 resurrect" || su - tanstack -c "cd /var/www/app && pm2 start ecosystem.config.cjs && pm2 save"
+
+chmod 600 /var/log/one_click_setup.log
+
+# SSH unlock runs via EXIT trap
