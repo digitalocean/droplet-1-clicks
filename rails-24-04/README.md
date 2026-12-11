@@ -5,8 +5,9 @@ This droplet comes pre-configured with Ruby on Rails {{application_version}} run
 ## Quick Start
 
 Your Rails application is automatically started and available at:
-- **HTTP**: `http://your-droplet-ip`
-- **Direct Rails**: `http://your-droplet-ip:3000` (if needed)
+- **HTTP**: `http://your-droplet-ip` (Nginx reverse proxy)
+
+Rails listens on port 3000 only inside the Docker network; it is not published on the public IP.
 
 ## Management Commands
 
@@ -132,10 +133,13 @@ docker-compose logs -f nginx
 ## Firewall
 
 The following ports are configured in UFW:
-- Port 80 (HTTP)
-- Port 443 (HTTPS) 
-- Port 3000 (Rails direct access)
 - Port 22 (SSH - rate limited)
+- Port 80 (HTTP)
+- Port 443 (HTTPS)
+
+Docker-published ports are filtered via DOCKER-USER. Extra publishes need
+`ufw route allow proto tcp from any to any port <container-port>` (or bind
+`127.0.0.1:<port>:<port>` / use a Cloud Firewall).
 
 ## Auto-Start
 

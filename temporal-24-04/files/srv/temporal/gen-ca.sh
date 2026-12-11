@@ -27,4 +27,9 @@ openssl x509 -req -in $CERTS_DIR/client.csr -CA $CERTS_DIR/ca.cert -CAkey $CERTS
 # "-keypbe NONE -certpbe NONE -passout pass:" specifies an unencrypted archive
 openssl pkcs12 -export -out $CERTS_DIR/client.pfx -inkey $CERTS_DIR/client.key -in $CERTS_DIR/client.pem -keypbe NONE -certpbe NONE -passout pass:
 
-chmod 644 certs/*
+# Public material readable; private keys not world-readable (MP-9247).
+# temporalio/* images run as UID/GID 1000 (temporal), and compose bind-mounts
+# this directory — keys must be owned by that user or TLS fails on first boot.
+chmod 644 "${CERTS_DIR}"/*.cert "${CERTS_DIR}"/*.pem "${CERTS_DIR}"/*.csr "${CERTS_DIR}"/*.srl 2>/dev/null || true
+chmod 600 "${CERTS_DIR}"/*.key "${CERTS_DIR}"/*.pfx
+chown -R 1000:1000 "${CERTS_DIR}"

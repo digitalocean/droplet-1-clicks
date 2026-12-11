@@ -40,11 +40,23 @@ verify_nginx_image() {
 }
 
 # Configure firewall for Rails application - but don't enable during build
-ufw allow 3000
+# DOCKER-USER so published ports honor UFW route rules (MP-9247)
+if [ -x /var/lib/digitalocean/install-ufw-docker-user.sh ]; then
+  /var/lib/digitalocean/install-ufw-docker-user.sh
+elif [ -f /var/lib/digitalocean/install-ufw-docker-user.sh ]; then
+  sh /var/lib/digitalocean/install-ufw-docker-user.sh
+else
+  echo "ERROR: missing /var/lib/digitalocean/install-ufw-docker-user.sh" >&2
+  exit 1
+fi
+
 ufw allow 80
 ufw allow 443
 ufw allow 22/tcp
 ufw limit ssh/tcp
+# nginx publishes 80/443 via Docker — route allows required under DOCKER-USER
+ufw route allow proto tcp from any to any port 80
+ufw route allow proto tcp from any to any port 443
 # Don't enable UFW during build to avoid SSH lockout
 # UFW will be enabled on first boot via systemd service
 

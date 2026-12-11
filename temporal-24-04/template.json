@@ -54,6 +54,11 @@
     },
     {
       "type": "file",
+      "source": "temporal-24-04/files/etc/",
+      "destination": "/etc/"
+    },
+    {
+      "type": "file",
       "source": "temporal-24-04/files/srv/",
       "destination": "/srv/"
     },

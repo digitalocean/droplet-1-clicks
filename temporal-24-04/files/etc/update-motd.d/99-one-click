@@ -1,0 +1,29 @@
+#!/bin/sh
+#
+# Configured as part of the DigitalOcean 1-Click Image build process
+
+myip=$(hostname -I | awk '{print$1}')
+cat <<EOF
+********************************************************************************
+
+Welcome to DigitalOcean's 1-Click Temporal Droplet.
+
+UFW is enabled (SSH by default). Docker-published ports are filtered via DOCKER-USER.
+
+Temporal gRPC (7233) and the UI (8080) bind to localhost only on this image:
+  - 127.0.0.1:7233  (Temporal frontend)
+  - 127.0.0.1:8080  (Temporal UI)
+
+Remote workers / clients should use an SSH tunnel, for example:
+  ssh -L 7233:127.0.0.1:7233 -L 8080:127.0.0.1:8080 root@$myip
+
+To publish 7233 on the public IP deliberately (not recommended by default):
+  1. Change the compose publish to 7233:7233 (remove 127.0.0.1)
+  2. ufw route allow proto tcp from any to any port 7233
+  3. Restart the stack from /srv/temporal
+
+First login runs certificate generation and starts Temporal under /srv/temporal.
+
+********************************************************************************
+To delete this message of the day: rm -rf \$(readlink -f \${0})
+EOF
