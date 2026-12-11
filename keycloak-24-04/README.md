@@ -126,11 +126,14 @@ Your Droplet is not automatically added to the Managed Database's trusted source
 
 ## Droplet Summary
 
-- UFW firewall allows SSH (port 22, rate limited), Nginx (ports 80 and 443; 443 is for Certbot/domain HTTPS), and Keycloak (ports 8443 and 9000)
+- UFW firewall allows SSH (port 22, rate limited), Nginx (ports 80 and 443; 443 is for Certbot/domain HTTPS), and Keycloak HTTPS (**8443** only). Management/health (**9000**) binds to `127.0.0.1` and is not public.
+- Docker-published ports are filtered via DOCKER-USER. Extra publishes need `ufw route allow proto tcp from any to any port <container-port>` (or bind `127.0.0.1:…`). Keycloak itself uses `--network=host`, so **8443** is an INPUT allow rather than a route allow.
 - Keycloak runs in a Docker container (`docker logs keycloak` to view logs)
 - Nginx on port 80 redirects browsers to Keycloak HTTPS on **8443**; Keycloak does **not** enable `KC_PROXY_HEADERS` because **8443** is reachable directly from the Internet (forwarding headers would be spoofable on that path)
 - Passwords are shown in the message of the day (MOTD) on SSH login and saved in `/root/.digitalocean_passwords` (root-only **600**)
 - The Keycloak Dockerfile is at `/var/digitalocean/Dockerfile`
+
+Marketplace catalog copy for Vendor Portal lives in [`listing.md`](listing.md) (keep UFW/port claims in sync with MOTD when republishing).
 
 ## Additional Resources
 
