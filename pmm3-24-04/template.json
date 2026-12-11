@@ -4,7 +4,7 @@
     "image_name": "pmm3-24-04-snapshot-{{timestamp}}",
     "apt_packages": "apt-transport-https ca-certificates curl software-properties-common gnupg lsb-release ufw fail2ban",
     "application_name": "Percona Monitoring and Management",
-    "application_version": "3.0.0"
+    "application_version": "3.11.0"
   },
   "sensitive-variables": ["do_api_token"],
   "builders": [
