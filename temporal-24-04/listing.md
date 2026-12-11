@@ -11,7 +11,7 @@ Deploy [Temporal](https://temporal.io/) — the open-source durable execution pl
 - **PostgreSQL** — persistence
 - **Elasticsearch** — visibility store
 - **Docker Engine + Compose plugin** — stack under `/srv/temporal`
-- **UFW** — SSH (rate-limited), Temporal gRPC (7233)
+- **UFW** — SSH (rate-limited), Temporal gRPC (7233); DOCKER-USER so only intended Docker publishes are allowed
 
 ## System Requirements
 
@@ -34,7 +34,7 @@ ssh -L 8080:127.0.0.1:8080 root@YOUR_DROPLET_IP
 
 Then browse to `http://127.0.0.1:8080`.
 
-4. Connect workers and clients to `YOUR_DROPLET_IP:7233` with mTLS. UFW allows 7233/tcp; access is protected by mTLS. Certificates are generated on first boot:
+4. Connect workers and clients to `YOUR_DROPLET_IP:7233` with mTLS. UFW allows 7233/tcp (INPUT + `ufw route allow` for the Docker publish); access is protected by mTLS. Undeclared Docker `-p` publishes are blocked by DOCKER-USER unless you add a route allow or bind `127.0.0.1`. Certificates are generated on first boot:
 
    - CA and client cert: `/srv/temporal/certs/public/` (`ca.cert`, `client.pem`)
    - Client key: `/srv/temporal/certs/private/client.key`

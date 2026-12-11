@@ -14,6 +14,9 @@ cat <<EOF
 Welcome to DigitalOcean's 1-Click Temporal Droplet.
 To keep this Droplet secure, the UFW firewall is enabled.
 All ports are BLOCKED except 22 (SSH) and 7233 (Temporal gRPC).
+Docker-published ports are filtered via DOCKER-USER; extra -p / compose
+publishes need ufw route allow on the *container* port (or bind
+127.0.0.1:<host>:<container> / use a Cloud Firewall).
 
 Temporal server: ${temporal_version:-see /srv/temporal/.env}
 
@@ -26,8 +29,9 @@ Web UI (loopback only):
 
 gRPC frontend (mTLS, server name do-temporal):
   ${myip}:7233
-  UFW allows 7233/tcp. Access is protected by mTLS: present client cert/key,
-  trust ca.cert (-server-root-ca-cert), and use -server-name do-temporal.
+  UFW allows 7233/tcp (INPUT + route allow). Access is protected by mTLS:
+  present client cert/key, trust ca.cert (-server-root-ca-cert), and use
+  -server-name do-temporal.
 
 Postgres (inside the compose network, not published):
   User:     temporal
