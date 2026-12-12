@@ -1,0 +1,24 @@
+# MP-9240 / VULN-6172: bind Kong and Supavisor to loopback so Docker
+# published ports do not bypass UFW.
+#
+# Packaged under /var/lib/digitalocean; 011-supabase.sh installs this as
+# /srv/supabase/supabase/docker/docker-compose.override.yml so bare
+# `docker compose up -d` auto-loads it. Scripts that pass `-f` must still
+# list docker-compose.override.yml (Compose skips auto-override when -f is used).
+#
+# ports: !override replaces upstream mappings (Compose would otherwise append
+# and leave 0.0.0.0 publishes). Leave KONG_PROXY_LISTEN on 0.0.0.0 inside the
+# container (CVE-2026-123007 / PR #497); restriction is host-side only.
+#
+# Pooler session port is fixed at host 5432 (not ${POSTGRES_PORT}): on DBaaS,
+# POSTGRES_PORT becomes the Managed DB port (e.g. 25060) and must not be used
+# as the host publish for Supavisor.
+services:
+  kong:
+    ports: !override
+      - 127.0.0.1:${KONG_HTTP_PORT:-8000}:8000/tcp
+      - 127.0.0.1:${KONG_HTTPS_PORT:-8443}:8443/tcp
+  supavisor:
+    ports: !override
+      - 127.0.0.1:5432:5432
+      - 127.0.0.1:${POOLER_PROXY_PORT_TRANSACTION:-6543}:6543

@@ -22,10 +22,10 @@ if [ -f "/root/.digitalocean_dbaas_credentials" ]; then
         fi
         dbaas_text="Managed Postgres was selected but DBaaS setup did NOT complete successfully.
     Status: ${SUPABASE_DBAAS:-unknown}${err_extra}
-    Check /var/log/one_click_setup.log, add this Droplet IP under the database Trusted Sources if needed,
-    then re-run:
+    Studio may show 502 until Managed DB is reachable and the stack is started.
+    Check /var/log/one_click_setup.log, add this Droplet IP under the database Trusted Sources,
+    then re-run (configures Managed DB and starts Compose):
       /var/lib/digitalocean/setup-dbaas.sh
-      cd /srv/supabase/supabase/docker && docker compose -f docker-compose.yml -f docker-compose.dbaas.yml up -d
     Host: ${db_host}  Port: ${db_port}  Database: ${db_database}  User: ${db_username}"
     fi
 else
