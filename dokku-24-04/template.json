@@ -6,7 +6,7 @@
     "apt_packages": "apt-transport-https nginx python3 python3-apt python3-pycurl software-properties-common",
     "application_name": "Dokku",
     "application_version": "0.38.34",
-    "docker_compose_version": "2.18.1"
+    "docker_compose_version": ""
   },
   "sensitive-variables": ["do_api_token"],
   "builders": [
