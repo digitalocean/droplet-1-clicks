@@ -44,10 +44,29 @@ else
     fail "UFW firewall is not active"
 fi
 
-if ufw status 2>/dev/null | grep -qE '22/tcp.*ALLOW'; then
-    pass "SSH is allowed via UFW"
+# ufw limit ssh shows Action LIMIT; ufw allow shows ALLOW
+if ufw status 2>/dev/null | grep -qE '22/tcp.*(ALLOW|LIMIT)'; then
+    pass "SSH is allowed via UFW (ALLOW or LIMIT)"
 else
-    fail "SSH allow rule not found in UFW"
+    fail "SSH allow/limit rule not found in UFW"
+fi
+
+if grep -q '^# BEGIN UFW AND DOCKER$' /etc/ufw/after.rules 2>/dev/null; then
+    pass "DOCKER-USER rules present in /etc/ufw/after.rules"
+else
+    fail "DOCKER-USER rules missing from /etc/ufw/after.rules"
+fi
+
+if iptables -L DOCKER-USER -n >/dev/null 2>&1; then
+    pass "iptables DOCKER-USER chain is loaded"
+else
+    fail "iptables DOCKER-USER chain is not loaded"
+fi
+
+if ufw status 2>/dev/null | grep -qE '2375|2376'; then
+    fail "Docker API ports 2375/2376 appear in UFW allows"
+else
+    pass "Docker API ports 2375/2376 are not opened in UFW"
 fi
 
 if command -v codex >/dev/null 2>&1; then
@@ -155,9 +174,9 @@ node_min_for_major() {
 }
 
 version_ge() {
-    local sorted lower
-    sorted="$(printf "%s\n%s\n" "$1" "$2" | sort -V)"
-    lower="${sorted%%$'\n'*}"
+    # bash -lc outer quoting: avoid ANSI-C newlines and nested apostrophes here.
+    local lower
+    lower="$(printf "%s\n%s\n" "$1" "$2" | sort -V | sed -n "1p")"
     [ "${lower}" = "$2" ]
 }
 

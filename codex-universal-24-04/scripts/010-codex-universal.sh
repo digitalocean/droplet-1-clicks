@@ -4,9 +4,26 @@ set -e
 
 APP_VERSION="${application_version:-latest}"
 
-# SSH only — codex-universal is a terminal dev environment, not a web app
-ufw allow 22/tcp
+# SSH-only UFW. DOCKER-USER so published container ports honor UFW (MP-9247 / MP-9284).
+# No public app ports; do not open Docker API ports 2375/2376.
+# Extra -p / compose ports: need: ufw route allow proto tcp from any to any port <container-port>
+# (or bind 127.0.0.1). Install DOCKER-USER after reset so after.rules is not wiped.
+ufw --force reset
+ufw default deny incoming
+ufw default allow outgoing
+
+if [ -x /var/lib/digitalocean/install-ufw-docker-user.sh ]; then
+  /var/lib/digitalocean/install-ufw-docker-user.sh
+elif [ -f /var/lib/digitalocean/install-ufw-docker-user.sh ]; then
+  sh /var/lib/digitalocean/install-ufw-docker-user.sh
+else
+  echo "ERROR: missing /var/lib/digitalocean/install-ufw-docker-user.sh" >&2
+  exit 1
+fi
+
+ufw limit ssh
 ufw --force enable
+ufw reload
 echo "Firewall configured successfully."
 
 echo "Installing Codex CLI..."
