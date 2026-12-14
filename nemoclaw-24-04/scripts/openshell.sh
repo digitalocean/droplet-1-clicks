@@ -138,3 +138,14 @@ bash "${NEMOCLAW_SRC}/scripts/install-openshell.sh"
 nemoclaw --version
 openshell --version
 /usr/bin/openshell-gateway --version || true
+
+# Stable PATH for non-interactive root shells (QA, cloud-init, ssh cmd).
+# nvm only loads from ~/.bashrc in interactive login shells.
+if command -v nemoclaw >/dev/null 2>&1; then
+  ln -sfn "$(command -v nemoclaw)" /usr/local/bin/nemoclaw
+fi
+
+# MOTD is provisioned under files/etc; ensure it is executable for login.
+if [ -f /etc/update-motd.d/99-one-click ]; then
+  chmod +x /etc/update-motd.d/99-one-click
+fi
