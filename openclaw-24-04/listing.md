@@ -18,7 +18,7 @@ OpenClaw is a self-hosted personal AI assistant and gateway. The Control UI and 
 - Caddy reverse proxy (ports 80/443 → gateway on `127.0.0.1:18789`)
 - Optional DigitalOcean model access key configuration at first login
 - Helper scripts for start/stop/restart/status/update and custom domain TLS
-- Ubuntu 24.04 LTS with UFW and fail2ban
+- Ubuntu 24.04 LTS with UFW (SSH/HTTP/HTTPS; Docker publishes filtered via DOCKER-USER) and fail2ban
 
 ## System Requirements
 
@@ -32,10 +32,10 @@ OpenClaw runs the gateway on the host and uses Docker for sandboxes. The Control
 ## Included System Components
 
 - **Ubuntu 24.04 LTS**
-- **OpenClaw** `v2026.11.12` (version pinned in the image build)
+- **OpenClaw** `v2026.12.10` (version pinned in the image build)
 - **Node.js 24** (≥**24.22.1**, remediates CVE-2026-111497) and **Docker**
 - **Caddy** reverse proxy (ports 80/443 → gateway on localhost:18789)
-- **UFW** and **fail2ban**
+- **UFW** (SSH rate-limited, 80/443 for Caddy; Docker-published ports filtered via DOCKER-USER) and **fail2ban**
 - Dedicated **`openclaw`** system user
 
 ## Getting Started
@@ -151,6 +151,7 @@ This usually means the Droplet is undersized (common on **2 GB / 1 vCPU**). Gate
 - Keep `OPENCLAW_GATEWAY_TOKEN` private; complete Control UI pairing so token alone is not enough
 - Prefer a DigitalOcean Cloud Firewall restricting SSH (and optionally HTTP/HTTPS) to your IP
 - For production, use a custom domain with TLS via `/opt/setup-openclaw-domain.sh`
+- Docker API ports 2375/2376 are not opened. Docker-published ports (`-p` / compose `ports:`) are filtered via DOCKER-USER; to expose a container port publicly run `ufw route allow proto tcp from any to any port <container-port>` (or bind `127.0.0.1:...`)
 - **Remediation for [CVE-2026-111497](https://nodejs.org/en/blog/vulnerability/october-2026-security-releases)** (Brotli RCE; internal trackers VULN-5695 / VULN-5716): ship / upgrade host Node.js to **≥24.22.1** (upstream also fixed 22.23.4 and 26.12.1). The VULN IDs are tracker labels only — the fix is the patched Node runtime. On an older droplet, `sudo /opt/update-openclaw.sh` upgrades Node when below the floor, refreshes the systemd unit PATH so `/usr/bin/node` wins over Homebrew, and restarts; or run `sudo apt-get update && sudo apt-get install -y nodejs && sudo systemctl restart openclaw`.
 
 ## Additional Resources
