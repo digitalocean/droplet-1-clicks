@@ -52,6 +52,12 @@ Codex Universal 1-Click Droplet - Getting Started
 This droplet runs OpenAI's codex-universal Docker image — a multi-language
 development environment similar to the base image used in OpenAI Codex.
 
+FIREWALL:
+  UFW allows SSH only. Docker-published ports are filtered via DOCKER-USER.
+  Extra -p / compose publishes need:
+    ufw route allow proto tcp from any to any port <container-port>
+  Or bind 127.0.0.1. Docker API ports 2375/2376 are not opened.
+
 WORKSPACE:
   Host path:      /root/workspace
   Container path: /workspace
