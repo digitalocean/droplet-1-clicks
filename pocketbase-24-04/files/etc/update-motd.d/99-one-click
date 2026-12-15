@@ -3,7 +3,46 @@
 # Configured as part of the DigitalOcean 1-Click Image build process
 
 myip=$(hostname -I | awk '{print$1}')
-cat <<EOF
+installer_url=""
+if [ -x /opt/pocketbase/installer-url.sh ]; then
+  installer_url=$(/opt/pocketbase/installer-url.sh 2>/dev/null || true)
+fi
+
+if [ -n "$installer_url" ]; then
+  installer_block=$(cat <<BLOCK
+Create the first superuser (required before login).
+
+Option 1 — open this installer URL in your browser (copy/paste):
+  $installer_url
+
+  Token expires in about 30 minutes. If it fails, run:
+    sudo systemctl restart pocketbase
+    sudo /opt/pocketbase/installer-url.sh
+  then open the new URL.
+
+Option 2 — create via CLI (prompts for email/password; password is hidden):
+  sudo /opt/pocketbase/create-superuser.sh
+
+Then sign in at http://$myip/_/
+BLOCK
+)
+else
+  installer_block=$(cat <<BLOCK
+Create the first superuser (required before login).
+
+Create via CLI (prompts for email/password; password is hidden):
+  sudo /opt/pocketbase/create-superuser.sh
+
+Or print a one-time browser installer URL:
+  sudo systemctl restart pocketbase
+  sudo /opt/pocketbase/installer-url.sh
+
+Then sign in at http://$myip/_/
+BLOCK
+)
+fi
+
+cat <<EOFMOTD
 -----------------------------------------------------------
 Welcome to PocketBase!
 
@@ -16,18 +55,7 @@ your domain name, then reload Caddy:
 
   systemctl reload caddy
 
-Create the first superuser (required before login). PocketBase
-no longer offers a web signup page. SSH in and run:
-
-  cd /opt/pocketbase
-  sudo -u pocketbase ./pocketbase superuser upsert YOUR_EMAIL@example.com 'YOUR_STRONG_PASSWORD'
-
-Then sign in at http://$myip/_/ with that email and password.
-
-Alternatively, find the one-time installer URL in the logs and
-open it through Caddy (http://$myip/..., not port 8090):
-
-  journalctl -u pocketbase -b --no-pager | grep -i pbinstal
+$installer_block
 
 This installation uses Caddy as a reverse proxy to PocketBase
 and is managed with systemctl:
@@ -41,7 +69,8 @@ Caddy reverse proxy config:
 
 Getting Help:
 
-  PocketBase on GitHub: https://github.com/pocketbase/pocketbase
-  PocketBase Support: https://github.com/pocketbase/pocketbase/discussions
+  PocketBase docs: https://pocketbase.io/docs
+  Releases: https://ganigeorgiev.com/pocketbase/pocketbase/releases
+  Support: https://ganigeorgiev.com/pocketbase/discussions
 
-EOF
+EOFMOTD

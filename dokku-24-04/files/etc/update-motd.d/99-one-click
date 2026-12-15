@@ -2,19 +2,24 @@
 #
 # Configured as part of the DigitalOcean 1-Click Image build process
 
-myip=$(hostname -I | awk '{print$1}')
 cat <<EOF
 ********************************************************************************
 
 Welcome to DigitalOcean's 1-Click Dokku Droplet.
 To keep this Droplet secure, the UFW firewall is enabled.
-All ports are BLOCKED except 22 (SSH), 80 (HTTP), 443 (HTTPS),
-2375 (Docker) and 2376 (Docker).
+All ports are BLOCKED except 22 (SSH), 80 (HTTP), and 443 (HTTPS).
 
-In a web browser, you can view:
- * The Dokku 1-Click Quickstart guide: https://do.co/3nzKhrp#start
- * Your Dokku setup page: http://$myip
+Docker-published ports (-p / compose ports:) are filtered by UFW via DOCKER-USER.
+Host nginx on 80/443 remains allowed. Extra container publishes need:
+  ufw route allow proto tcp from any to any port <container-port>
+Or bind with 127.0.0.1:<host>:<container>, or use a Cloud Firewall.
 
+There is no web setup page. Configure Dokku over SSH, then deploy apps
+(host nginx serves them on 80/443):
+  dokku ssh-keys:add <name> /path/to/id_rsa.pub
+  dokku domains:set-global <domain-or-ip>
+
+Quickstart: https://do.co/3nzKhrp#start
 For help and more information, visit https://do.co/3nzKhrp
 
 HTTPS for deployed apps uses HTTP/1.1 only (HTTP/2 disabled) as a mitigation
