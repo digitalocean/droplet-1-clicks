@@ -136,6 +136,10 @@ run_regression_checks() {
       echo "regression: listing.md must document Keycloak HTTPS port 8443" >&2
       return 1
     fi
+    if ! grep -qE "Keycloak[[:space:]]*\\|[[:space:]]*${application_version}" "$LISTING"; then
+      echo "regression: listing.md Software Included must list Keycloak ${application_version}" >&2
+      return 1
+    fi
   fi
 
   # MP-9247: DOCKER-USER installed + only intended public Keycloak port (8443).

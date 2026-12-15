@@ -8,11 +8,15 @@ Keycloak is a single sign-on solution for web apps and RESTful web services. Key
 
 ## Software Included
 
+Keycloak is pinned by `application_version` in `template.json`. PostgreSQL, Nginx, Certbot, and Docker come from unpinned Ubuntu 24.04 apt — re-check versions on the rebuilt image before Vendor Portal submit.
+
 | Package | Version | License |
 |---------|---------|---------|
-| Postgres | 16 | PostgreSQL |
-| Nginx | 1.24.0 | Custom |
-| Certbot | 2.9.0 | Apache 2 |
+| Keycloak | 26.8.2 | Apache 2.0 |
+| Docker | Ubuntu apt (`docker.io`) | Apache 2.0 |
+| PostgreSQL | 16 | PostgreSQL |
+| Nginx | Ubuntu apt (`nginx`) | Custom |
+| Certbot | Ubuntu apt (`python3-certbot`) | Apache 2 |
 
 ## Getting started after deploying Keycloak
 
