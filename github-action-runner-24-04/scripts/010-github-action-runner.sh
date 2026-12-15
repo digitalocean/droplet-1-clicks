@@ -48,15 +48,26 @@ if ! grep -q 'setup-github-runner.sh' /root/.bashrc 2>/dev/null; then
   cat /etc/github-runner-bashrc.snippet >> /root/.bashrc
 fi
 
-# SSH-only UFW. Keep Docker forward policy so container networking works;
-# do not open Docker API ports 2375/2376.
+# SSH-only UFW. DOCKER-USER so published container ports honor UFW (MP-9247).
+# No public app ports; do not open Docker API ports 2375/2376.
+# Workflow jobs that publish with -p need: ufw route allow ... port <container-port>
+# Install DOCKER-USER after reset so after.rules is not wiped.
 ufw --force reset
-sed -e 's|DEFAULT_FORWARD_POLICY=.*|DEFAULT_FORWARD_POLICY="ACCEPT"|g' \
-    -i /etc/default/ufw
 ufw default deny incoming
 ufw default allow outgoing
+
+if [ -x /var/lib/digitalocean/install-ufw-docker-user.sh ]; then
+  /var/lib/digitalocean/install-ufw-docker-user.sh
+elif [ -f /var/lib/digitalocean/install-ufw-docker-user.sh ]; then
+  sh /var/lib/digitalocean/install-ufw-docker-user.sh
+else
+  echo "ERROR: missing /var/lib/digitalocean/install-ufw-docker-user.sh" >&2
+  exit 1
+fi
+
 ufw limit ssh
 ufw --force enable
+ufw reload
 
 # Enable the unit (starts only after registration creates .runner)
 systemctl daemon-reload
