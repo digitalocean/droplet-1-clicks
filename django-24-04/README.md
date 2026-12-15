@@ -80,6 +80,15 @@ The standard Django admin area is accessible at `/admin`. The login and password
 
 There's a lot you'll want to do to make sure you're production-ready. Here are the popular things that people will do.
 
+**DEBUG:** New Droplets ship with `DEBUG = False` in `/home/django/django_project/django_project/settings.py`. If you are on an older Droplet that still has `DEBUG = True`, set it to `False`, then reload Gunicorn:
+
+```shell
+sed -i 's/^DEBUG = True$/DEBUG = False/' /home/django/django_project/django_project/settings.py
+PID=$(systemctl show --value -p MainPID gunicorn.service) && kill -HUP $PID
+```
+
+Leaving `DEBUG = True` on a public site can expose settings, stack traces, and URL patterns in error responses.
+
 **Firewall:** Review your firewall settings by calling sudo ufw status, and make any changes you need. By default, only SSH/SFTP (port 22), HTTP (port 80), and HTTPS (port 443) are open. You can also disable this firewall by calling sudo ufw disable and use a DigitalOcean cloud firewall instead, if you like (they're free).
 
 **Domain:** Register a custom domain

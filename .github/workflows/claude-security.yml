@@ -1,0 +1,51 @@
+name: Claude Security plugin
+
+on:
+  pull_request:
+    # Keep ready_for_review: drafts pass with no scan, so a draft must be scanned when it is marked ready.
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+
+permissions:
+  actions: read
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: claude-security-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event.action != 'edited' || github.event.changes.base != null }}
+
+jobs:
+  # Required status check on master: keep this job's name. Path filters would leave the check
+  # pending on PRs they skip; schedule: or workflow_dispatch: here could turn it green without
+  # a scan of the PR, so keep those in a separate workflow with a different job name.
+  claude-security:
+    # Skips Dependabot's runs on branches of this repository. Skipped runs pass.
+    if: >-
+      github.actor != 'dependabot[bot]'
+      || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-24.04 # Only GitHub-hosted Linux runners are supported.
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The action runs with sudo: pin a release's full commit, never a branch.
+      - id: claude-security
+        uses: anthropics/claude-plugins-official/plugins/claude-security@d0d514288960e7a78e1a76e4a3ec694416458726 # v0.13.0
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          # The default, Fable, costs several times as much per scan.
+          model: opus
+          # Findings only. Authors draft fixes in their own Claude Code session with /claude-security.
+          suggest_patches: "false"
+          # Fails on any CRITICAL, HIGH or MEDIUM finding. It blocks merges only while
+          # this job is a required status check on master.
+          fail_on: medium
+
+      # Without this step, "Re-run all jobs" posts the comments again.
+      - name: Receipt ${{ steps.claude-security.outputs.receipt }}
+        if: always()
+        run: "true"
