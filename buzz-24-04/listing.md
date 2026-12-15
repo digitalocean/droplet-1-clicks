@@ -9,13 +9,13 @@ Buzz is a self-hostable workspace built on a Nostr-style event relay. Channels, 
 ## Included System Components
 
 - **Ubuntu 24.04 LTS**
-- **Buzz Relay** `ghcr.io/block/buzz:0.2.0` (WebSocket + REST + bundled web UI)
+- **Buzz Relay** `ghcr.io/block/buzz:0.3.0` (WebSocket + REST + bundled web UI)
 - **PostgreSQL 17.10** — event store
 - **Redis 7.4.10** — pub/sub and presence
 - **MinIO** — S3-compatible media / object storage
 - **Docker Engine + Compose** — orchestrates the stack under `/opt/buzz`
 - **Caddy** — HTTPS on 80/443 with Let's Encrypt shortlived certificates; proxies to `127.0.0.1:3000`
-- **UFW** — SSH (rate-limited), HTTP, HTTPS
+- **UFW** — SSH (rate-limited), HTTP, HTTPS; Docker publishes filtered via DOCKER-USER
 - **fail2ban**
 
 ## System Requirements
@@ -45,7 +45,7 @@ The relay starts in **closed membership mode**. Random visitors cannot join unti
 /opt/restart-buzz.sh
 /opt/status-buzz.sh
 /opt/update-buzz.sh            # pull pinned image and recreate
-/opt/update-buzz.sh 0.2.0      # pin a specific relay tag
+/opt/update-buzz.sh 0.3.0      # pin a specific relay tag
 ```
 
 Or with systemd:
@@ -76,6 +76,12 @@ Member management:
 ## Security Notes
 
 - Port **3000** is bound to **localhost only**; public access is via Caddy on **80/443**.
+- Docker-published ports are filtered via DOCKER-USER. Extra `-p` / compose publishes need `ufw route allow` on the **container** port (or bind `127.0.0.1:<host>:<container>` / use a Cloud Firewall). Example for a custom app published as `8080:8080`:
+
+```bash
+ufw route allow proto tcp from any to any port 8080 comment 'Custom App'
+```
+
 - Secrets are generated on **first boot** (not baked into the snapshot).
 - Back up `.env`, `/root/buzz_credentials.txt` (owner `nsec1`/hex), Postgres, and MinIO volumes together before upgrades.
 
