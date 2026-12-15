@@ -29,6 +29,20 @@ This script will:
 - Configure optimal monitoring settings including Query Analytics
 - Set up proper authentication and security settings
 
+## Firewall (MP-9247)
+
+UFW is configured for the intended public surface only:
+
+- **22** (SSH) — rate-limited
+- **443** (HTTPS / PMM Web UI)
+
+`get-pmm.sh` publishes `443:8443`. DOCKER-USER defers to UFW, so the matching
+`ufw route allow` targets container port **8443** (not host 443). Port **80**
+is not opened — PMM does not publish HTTP.
+
+Extra customer `-p` / compose publishes need a route allow on the container
+port (or bind `127.0.0.1:<host>:<container>` / use a Cloud Firewall).
+
 ## Troubleshooting
 
 If you encounter issues during the build:

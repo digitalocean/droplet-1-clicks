@@ -1,6 +1,9 @@
 #!/bin/bash
 set -e
 
+# Pin to Packer application_version (Marketplace tag must match the image).
+: "${application_version:?application_version must be set}"
+
 # Create directories for PMM3
 mkdir -p /opt/pmm3
 
@@ -9,10 +12,10 @@ echo "Downloading PMM3 installer..."
 curl -fsSL https://raw.githubusercontent.com/percona/pmm/v3/get-pmm.sh -o /opt/pmm3/get-pmm.sh
 chmod +x /opt/pmm3/get-pmm.sh
 
-# Run PMM3 installer
-echo "Installing PMM3..."
+# Run PMM3 installer (default tag is floating "3"; pin explicitly)
+echo "Installing PMM3 ${application_version}..."
 cd /opt/pmm3
-/bin/bash get-pmm.sh
+/bin/bash get-pmm.sh -t "${application_version}"
 
 chmod +x /var/lib/digitalocean/pmm-mitigate-nginx2root.sh
 echo "Waiting for pmm-server container to start..."
@@ -87,7 +90,10 @@ echo "  • After PMM upgrades: /var/lib/digitalocean/pmm-mitigate-nginx2root.sh
 echo ""
 echo -e "${YELLOW}Security Information:${NC}"
 echo "To keep this Droplet secure, the UFW firewall is enabled."
-echo "Ports 22 (SSH), 80 (HTTP), and 443 (HTTPS) are open."
+echo "Ports 22 (SSH) and 443 (HTTPS / PMM UI) are open."
+echo "Docker-published ports are filtered via DOCKER-USER."
+echo "PMM publishes 443:8443; ufw route allow uses container port 8443."
+echo "Extra -p publishes need: ufw route allow proto tcp from any to any port <container-port>"
 echo "PMM3 uses HTTPS by default for secure communication."
 echo -e "${RED}Recommendation:${NC} For improved security, consider:"
 echo "  • Restricting SSH access to your IP only"
@@ -198,7 +204,24 @@ PMM Server runs as a Docker container (`pmm-server`).
 5. Monitor access logs
 6. HTTP/2 is disabled inside `pmm-server` for CVE-2026-123007; re-run `/var/lib/digitalocean/pmm-mitigate-nginx2root.sh` after container upgrades
 
+## Firewall (DOCKER-USER)
+
+UFW allows only SSH (22) and HTTPS (443). Docker-published ports are filtered
+via DOCKER-USER. PMM publishes `443:8443`, so the matching route allow uses
+container port **8443**. Extra `-p` / compose publishes need:
+
+```bash
+ufw route allow proto tcp from any to any port <container-port>
+```
+
+Or bind `127.0.0.1:<host>:<container>` / use a Cloud Firewall.
+
 EOF
+
+# Ensure MOTD is executable (Packer file provisioner may not preserve +x)
+if [ -f /etc/update-motd.d/99-one-click ]; then
+  chmod +x /etc/update-motd.d/99-one-click
+fi
 
 # Copy the DigitalOcean integration script to the root directory
 cp /tmp/pmm-do.py /root/pmm-do.py
