@@ -1,13 +1,25 @@
 #!/bin/sh
+set -eu
 
 # Get the application version from environment variable (set by Packer)
 CONDUKTOR_VERSION="${application_version:-1.39.0}"
 
-# Configure firewall
-ufw allow 8080
-ufw allow 80
-ufw allow 443
+# DOCKER-USER so published ports honor UFW route rules (MP-9247 / MP-9285)
+if [ -x /var/lib/digitalocean/install-ufw-docker-user.sh ]; then
+  /var/lib/digitalocean/install-ufw-docker-user.sh
+elif [ -f /var/lib/digitalocean/install-ufw-docker-user.sh ]; then
+  sh /var/lib/digitalocean/install-ufw-docker-user.sh
+else
+  echo "ERROR: missing /var/lib/digitalocean/install-ufw-docker-user.sh" >&2
+  exit 1
+fi
+
+# Intended public ports only: Conduktor Console publishes 8080:8080
+# Do not open 80/443 — nothing in compose publishes them.
+ufw allow 8080/tcp comment 'Conduktor Console'
 ufw limit ssh/tcp
+# Route allow: DOCKER-USER matches the *container* port after DNAT
+ufw route allow proto tcp from any to any port 8080 comment 'Conduktor Console (Docker, host :8080)'
 ufw --force enable
 
 # Ensure Docker is enabled and started
@@ -22,9 +34,15 @@ cd /opt/conduktor
 sed -i "s/conduktor\/conduktor-console:[0-9.]\+/conduktor\/conduktor-console:${CONDUKTOR_VERSION}/g" /opt/conduktor/docker-compose.yml
 sed -i "s/conduktor\/conduktor-console-cortex:[0-9.]\+/conduktor\/conduktor-console-cortex:${CONDUKTOR_VERSION}/g" /opt/conduktor/docker-compose.yml
 
-# Set proper permissions for docker-compose.yml and helper scripts
+# Set permissions for compose file; helper scripts are chmod'd after they are created below.
 chmod 644 /opt/conduktor/docker-compose.yml
-chmod +x /opt/conduktor/*.sh
+
+# Pre-pull images at build time so first boot is not racing Marketplace QA
+# (SSH unlocks before compose finishes a cold pull of console/cortex/postgres).
+echo "Pulling Conduktor Console images (version ${CONDUKTOR_VERSION})..."
+docker pull "conduktor/conduktor-console:${CONDUKTOR_VERSION}"
+docker pull "conduktor/conduktor-console-cortex:${CONDUKTOR_VERSION}"
+docker pull postgres:14
 
 # Create environment file with placeholders (actual secrets will be generated on first boot)
 cat > /opt/conduktor/conduktor.env << 'EOF'
