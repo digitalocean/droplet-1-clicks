@@ -21,7 +21,6 @@ Extra public publishes need an explicit allow, e.g.:
   ufw route allow proto tcp from any to any port <container-port>
 Or bind to localhost only:
   docker run -p 127.0.0.1:6379:6379 ...
-A Cloud Firewall can also restrict access. Docker API ports 2375/2376 are not opened.
 
 GETTING STARTED
 
