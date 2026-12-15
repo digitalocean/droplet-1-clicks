@@ -151,7 +151,7 @@ This usually means the Droplet is undersized (common on **2 GB / 1 vCPU**). Gate
 - Keep `OPENCLAW_GATEWAY_TOKEN` private; complete Control UI pairing so token alone is not enough
 - Prefer a DigitalOcean Cloud Firewall restricting SSH (and optionally HTTP/HTTPS) to your IP
 - For production, use a custom domain with TLS via `/opt/setup-openclaw-domain.sh`
-- Docker API ports 2375/2376 are not opened. Docker-published ports (`-p` / compose `ports:`) are filtered via DOCKER-USER; to expose a container port publicly run `ufw route allow proto tcp from any to any port <container-port>` (or bind `127.0.0.1:...`)
+- Docker-published ports are filtered via DOCKER-USER; extra `-p` / compose publishes need `ufw route allow` on the *container* port (or bind `127.0.0.1:<host>:<container>` / use a Cloud Firewall)
 - **Remediation for [CVE-2026-111497](https://nodejs.org/en/blog/vulnerability/october-2026-security-releases)** (Brotli RCE; internal trackers VULN-5695 / VULN-5716): ship / upgrade host Node.js to **≥24.22.1** (upstream also fixed 22.23.4 and 26.12.1). The VULN IDs are tracker labels only — the fix is the patched Node runtime. On an older droplet, `sudo /opt/update-openclaw.sh` upgrades Node when below the floor, refreshes the systemd unit PATH so `/usr/bin/node` wins over Homebrew, and restarts; or run `sudo apt-get update && sudo apt-get install -y nodejs && sudo systemctl restart openclaw`.
 
 ## Additional Resources

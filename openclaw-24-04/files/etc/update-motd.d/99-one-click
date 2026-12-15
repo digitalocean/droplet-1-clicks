@@ -24,14 +24,12 @@ on the channels you already use (WhatsApp, Telegram, Slack, Discord, and more).
   First login: Control UI pairing runs automatically (or: sudo /opt/openclaw-control-ui-pairing.sh)
   Stuck on "pairing required"? sudo /opt/openclaw-approve-ui-pairing.sh
 
-🔥 Firewall (UFW):
-  Open: 22 (SSH, rate-limited), 80 (HTTP), 443 (HTTPS) for host Caddy.
-  Gateway listens on 127.0.0.1:18789 (not public). Docker API ports 2375/2376 are not opened.
-  Docker-published ports (-p / compose ports:) are filtered via DOCKER-USER.
-  To expose a container port publicly:
-    ufw route allow proto tcp from any to any port <container-port>
-  Or bind localhost only: docker run -p 127.0.0.1:<host-port>:<container-port> ...
-  A Cloud Firewall can also restrict access.
+To keep this Droplet secure, the UFW firewall is enabled.
+All ports are BLOCKED except 22 (SSH), 80 (HTTP), and 443 (HTTPS).
+Gateway listens on 127.0.0.1:18789 (not public).
+Docker-published ports are filtered via DOCKER-USER; extra -p / compose
+publishes need ufw route allow on the *container* port (or bind
+127.0.0.1:<host>:<container> / use a Cloud Firewall).
 
 💾 Droplet size: use at least 4 GB RAM / 2 vCPU (8 GB recommended).
   If the Control UI or TUI freezes the console, resize the Droplet in the
