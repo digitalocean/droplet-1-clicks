@@ -327,8 +327,8 @@ If the console container is restarting with password validation errors:
 
 This 1-Click App includes:
 
-- **Conduktor Console 1.39.0** - Main application
-- **Conduktor Monitoring (Cortex) 1.39.0** - Metrics and monitoring
+- **Conduktor Console 1.49.0** - Main application
+- **Conduktor Monitoring (Cortex) 1.49.0** - Metrics and monitoring
 - **PostgreSQL 14** - Database backend
 - **Docker & Docker Compose** - Container runtime
 - **UFW Firewall** - Pre-configured security rules

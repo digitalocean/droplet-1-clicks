@@ -19,7 +19,7 @@ services:
       - conduktor-network
 
   conduktor-console:
-    image: conduktor/conduktor-console:1.39.0
+    image: conduktor/conduktor-console:1.49.0
     ports:
       - "8080:8080"
     volumes:
@@ -41,7 +41,7 @@ services:
       - conduktor-network
 
   conduktor-monitoring:
-    image: conduktor/conduktor-console-cortex:1.39.0
+    image: conduktor/conduktor-console-cortex:1.49.0
     environment:
       CDK_CONSOLE-URL: "http://conduktor-console:8080"
     volumes:
