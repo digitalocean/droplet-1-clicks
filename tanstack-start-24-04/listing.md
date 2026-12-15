@@ -19,15 +19,19 @@ Pinned versions (also written to `/var/lib/digitalocean/application.info` at ima
 
 ## System requirements
 
-| Resource | Recommendation |
-|----------|----------------|
-| RAM | **1 GB** minimum; **2 GB** recommended for builds (`npm run build`) |
-| Disk | 25 GB+ |
-| Networking | Public IPv4; open ports 22, 80, and 443 |
+The image is built on `s-1vcpu-2gb`, so the Marketplace minimum follows that size (snapshot disk is 50 GB). Serving the prebuilt sample is light; use more RAM/CPU when you run `npm run build` or host heavier apps.
+
+| Use Case | RAM | CPU | Storage |
+|----------|-----|-----|---------|
+| Minimum | 2 GB | 1 vCPU | 50 GB |
+| Recommended | 2 GB | 2 vCPU | 50 GB+ |
+| Heavier builds / production | 4 GB+ | 2+ vCPU | 80 GB+ |
+
+Networking: public IPv4; open ports 22, 80, and 443.
 
 ## Getting Started
 
-1. Create a Droplet from the TanStack Start 1-Click (1 GB or larger).
+1. Create a Droplet from the TanStack Start 1-Click (2 GB / 1 vCPU / 50 GB or larger).
 2. Wait about one minute for first-boot setup to finish (password generation and service start).
 3. Open `http://YOUR_DROPLET_IP` in a browser — the sample TanStack Start app should load.
 4. SSH in as `root` and read `/root/.digitalocean_passwords` for the `tanstack` user password.
