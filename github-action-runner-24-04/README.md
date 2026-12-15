@@ -86,4 +86,4 @@ The unit starts only when `/home/runner/actions-runner/.runner` exists (after re
 
 Self-hosted runners can execute arbitrary workflow code. Prefer private repositories. See [GitHub's self-hosted runner security guidance](https://docs.github.com/en/actions/hosting-your-own-runners/managing-self-hosted-runners/about-self-hosted-runners#self-hosted-runner-security).
 
-UFW allows SSH only. Docker-published ports are filtered via DOCKER-USER (MP-9247). Workflows that publish with `-p` need `ufw route allow proto tcp from any to any port <container-port>`, or bind `127.0.0.1`. Docker API ports 2375/2376 are not opened.
+UFW allows SSH only. Docker-published ports are filtered via DOCKER-USER (MP-9247). Workflows that publish with `-p` need `ufw route allow proto tcp from any to any port <container-port>`, or bind `127.0.0.1`.

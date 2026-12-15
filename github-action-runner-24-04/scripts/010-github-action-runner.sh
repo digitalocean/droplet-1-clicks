@@ -49,7 +49,7 @@ if ! grep -q 'setup-github-runner.sh' /root/.bashrc 2>/dev/null; then
 fi
 
 # SSH-only UFW. DOCKER-USER so published container ports honor UFW (MP-9247).
-# No public app ports; do not open Docker API ports 2375/2376.
+# No public app ports.
 # Workflow jobs that publish with -p need: ufw route allow ... port <container-port>
 # Install DOCKER-USER after reset so after.rules is not wiped.
 ufw --force reset
