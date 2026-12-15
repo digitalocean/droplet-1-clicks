@@ -103,6 +103,20 @@ After deployment, Campfire will be accessible via HTTP on port 80. The applicati
 - Persistent data storage via Docker volumes
 - Generated secure session keys
 
+### Firewall Configuration
+
+UFW is pre-configured with the following ports:
+
+- **22** (SSH) — rate-limited
+- **80** (HTTP)
+- **443** (HTTPS)
+
+Docker-published ports are filtered via DOCKER-USER. Campfire publishes `80:80` and `443:443`, so the matching `ufw route allow` rules use container ports **80** and **443**. Extra `-p` / compose publishes need a route allow on the **container** port (or bind `127.0.0.1:<host>:<container>` / use a Cloud Firewall), for example:
+
+```bash
+ufw route allow proto tcp from any to any port 3000 comment 'Custom App'
+```
+
 For production use, consider:
 - Configuring a custom domain with SSL/TLS
 - Setting up regular backups of the data volume

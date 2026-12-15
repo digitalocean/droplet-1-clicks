@@ -6,9 +6,11 @@ myip=$(hostname -I | awk '{print$1}')
 cat <<EOF
 ********************************************************************************
 
-Campfire, a simple group chat application designed for small teams and organizations. 
-Campfire provides real-time messaging with a clean, distraction-free interface 
+Campfire, a simple group chat application designed for small teams and organizations.
+Campfire provides real-time messaging with a clean, distraction-free interface
 perfect for focused team communication.
+
+Access Campfire at: http://$myip
 
 To modify the configuration, access the following file:
 
@@ -22,8 +24,18 @@ To update Campfire to the latest version:
 
   /opt/update-campfire.sh
 
-Note: Use the restart script instead of 'docker restart' to ensure 
+Note: Use the restart script instead of 'docker restart' to ensure
 environment variable changes take effect.
+
+Security & Firewall:
+  UFW firewall is enabled with these open ports:
+    - 22 (SSH)
+    - 80 (HTTP)
+    - 443 (HTTPS)
+  Docker-published ports are filtered via DOCKER-USER. Extra -p / compose
+  publishes need ufw route allow on the *container* port, e.g.
+  ufw route allow proto tcp from any to any port 3000
+  (or bind 127.0.0.1:<host>:<container> / use a Cloud Firewall).
 
 ********************************************************************************
 To delete this message of the day: rm -rf $(readlink -f ${0})
