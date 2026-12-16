@@ -46,7 +46,7 @@ cd /path/to/droplet-1-clicks
 packer build nod-24-04/template.json
 ```
 
-Pin the Nod release via `application_version` in `template.json` (maps to git tag `nod-v<version>`).
+Pin the Nod release via `application_version` in `template.json` (currently `0.10.16` → git tag `nod-v0.10.16`).
 
 ## Runtime paths
 
@@ -60,5 +60,7 @@ Pin the Nod release via `application_version` in `template.json` (maps to git ta
 ## Notes
 
 - Recommended droplet size: **8 GB / 2 vCPU** minimum.
+- Packer builder stays on `s-4vcpu-8gb`; first-boot compose wait is 600s (`TimeoutStartSec=900`). Bump the builder size only if a Packer build OOMs.
+- UFW installs DOCKER-USER (`install-ufw-docker-user.sh`); host Caddy uses INPUT allows on 80/443. `nod-compose.sh` keeps `NOD_BIND_ADDRESS=127.0.0.1` — no `ufw route allow` for intended ports. QA: HTTPS OK; undeclared `-p` blocked.
 - Do not commit `.env` or tokens from a built droplet.
 - After a successful Marketplace listing exists, use Vendor Portal for submission; autoupdate onboarding is a separate skill.
