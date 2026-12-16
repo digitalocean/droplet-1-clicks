@@ -2,11 +2,25 @@
 
 APP_VERSION="${application_version:-Latest}"
 
-# Open required ports
-ufw allow 80
-ufw allow 443
+# DOCKER-USER so published ports honor UFW route rules (MP-9247 / MP-9293).
+# OpenClaw's public surface is host Caddy (80/443); the gateway binds loopback.
+# Docker sandboxes use bridge networking and do not publish intended public ports.
+# Accidental `docker run -p` needs: ufw route allow proto tcp from any to any port <container-port>
+if [ -x /var/lib/digitalocean/install-ufw-docker-user.sh ]; then
+  /var/lib/digitalocean/install-ufw-docker-user.sh
+elif [ -f /var/lib/digitalocean/install-ufw-docker-user.sh ]; then
+  sh /var/lib/digitalocean/install-ufw-docker-user.sh
+else
+  echo "ERROR: missing /var/lib/digitalocean/install-ufw-docker-user.sh" >&2
+  exit 1
+fi
+
+# Intended public ports only: host Caddy (INPUT). No Docker route allows required.
+ufw allow 80/tcp comment 'HTTP (Caddy)'
+ufw allow 443/tcp comment 'HTTPS (Caddy)'
 ufw limit ssh/tcp
 ufw --force enable
+ufw reload
 
 # Install Node.js 24 from NodeSource.
 # Remediate CVE-2026-111497 (Brotli RCE): require >=24.22.1.
