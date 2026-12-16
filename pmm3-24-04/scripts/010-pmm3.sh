@@ -98,7 +98,6 @@ echo "PMM3 uses HTTPS by default for secure communication."
 echo -e "${RED}Recommendation:${NC} For improved security, consider:"
 echo "  • Restricting SSH access to your IP only"
 echo "  • Setting up SSL/TLS certificates"
-echo "  • Using DigitalOcean Cloud Firewall for additional protection"
 echo ""
 echo -e "${BLUE}Thank you for using PMM3 from the DigitalOcean Marketplace!${NC}"
 echo ""
@@ -214,7 +213,7 @@ container port **8443**. Extra `-p` / compose publishes need:
 ufw route allow proto tcp from any to any port <container-port>
 ```
 
-Or bind `127.0.0.1:<host>:<container>` / use a Cloud Firewall.
+Or bind `127.0.0.1:<host>:<container>`.
 
 EOF
 

@@ -41,7 +41,7 @@ UFW is configured for the intended public surface only:
 is not opened — PMM does not publish HTTP.
 
 Extra customer `-p` / compose publishes need a route allow on the container
-port (or bind `127.0.0.1:<host>:<container>` / use a Cloud Firewall).
+port (or bind `127.0.0.1:<host>:<container>`).
 
 ## Troubleshooting
 

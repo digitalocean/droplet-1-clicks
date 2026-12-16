@@ -38,13 +38,13 @@ UFW is pre-configured with the following ports:
 - **22** (SSH) — rate-limited
 - **443** (HTTPS / PMM Web UI)
 
-Docker-published ports are filtered via DOCKER-USER. PMM publishes `443:8443`, so the matching `ufw route allow` uses container port **8443**. Extra `-p` / compose publishes need a route allow on the **container** port (or bind `127.0.0.1:<host>:<container>` / use a Cloud Firewall), for example:
+Docker-published ports are filtered via DOCKER-USER. PMM publishes `443:8443`, so the matching `ufw route allow` uses container port **8443**. Extra `-p` / compose publishes need a route allow on the **container** port (or bind `127.0.0.1:<host>:<container>`), for example:
 
 ```bash
 ufw route allow proto tcp from any to any port 3000 comment 'Custom App'
 ```
 
-Docker API ports **2375/2376** are not opened. Port **80** is not opened — PMM is HTTPS-only.
+Port **80** is not opened — PMM is HTTPS-only.
 
 ## Support
 
