@@ -32,7 +32,7 @@ OpenClaw runs the gateway on the host and uses Docker for sandboxes. The Control
 ## Included System Components
 
 - **Ubuntu 24.04 LTS**
-- **OpenClaw** `v2026.12.10` (version pinned in the image build)
+- **OpenClaw** `v2026.12.13` (version pinned in the image build)
 - **Node.js 24** (≥**24.22.1**, remediates CVE-2026-111497) and **Docker**
 - **Caddy** reverse proxy (ports 80/443 → gateway on localhost:18789)
 - **UFW** (SSH rate-limited, 80/443 for Caddy; Docker-published ports filtered via DOCKER-USER) and **fail2ban**
