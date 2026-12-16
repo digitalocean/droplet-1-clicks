@@ -45,7 +45,7 @@ Security & Firewall:
   8080:8080, so the matching ufw route allow uses container port 8080.
   Extra -p / compose publishes need ufw route allow on the *container* port,
   e.g. ufw route allow proto tcp from any to any port 6379
-  (or bind 127.0.0.1:<host>:<container> / use a Cloud Firewall).
+  (or bind 127.0.0.1:<host>:<container>).
 
 Documentation:
   https://docs.conduktor.io/

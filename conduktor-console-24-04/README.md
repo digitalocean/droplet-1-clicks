@@ -194,8 +194,7 @@ UFW is configured to allow:
 Docker-published ports are filtered via DOCKER-USER. Conduktor publishes
 `8080:8080`, so the matching `ufw route allow` uses container port **8080**.
 Extra `-p` / compose publishes need a route allow on the **container** port
-(or bind `127.0.0.1:<host>:<container>` / use a Cloud Firewall). Docker API
-ports **2375/2376** are not opened.
+(or bind `127.0.0.1:<host>:<container>`).
 
 ### Secret Generation
 
