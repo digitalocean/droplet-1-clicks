@@ -35,7 +35,7 @@ Security & Firewall:
   Docker-published ports are filtered via DOCKER-USER. Extra -p / compose
   publishes need ufw route allow on the *container* port, e.g.
   ufw route allow proto tcp from any to any port 3000
-  (or bind 127.0.0.1:<host>:<container> / use a Cloud Firewall).
+  (or bind 127.0.0.1:<host>:<container>).
 
 ********************************************************************************
 To delete this message of the day: rm -rf $(readlink -f ${0})
