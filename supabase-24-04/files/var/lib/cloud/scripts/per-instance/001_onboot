@@ -181,17 +181,18 @@ KONG_HTTP_PORT="$(sed -n 's/^KONG_HTTP_PORT=//p' "${ENV_FILE}" | tail -n1)"
 KONG_HTTP_PORT="${KONG_HTTP_PORT:-8000}"
 
 # Kong/Studio can lag after compose up (especially Managed DB). Wait before ALPN.
-# Soft-exit only for DBaaS (Trusted Sources / remote DB lag); local DB must fail hard
-# so CVE-2026-123007 ALPN checks still gate first boot (PR #497).
+# Always fail hard if Kong never answers — CVE-2026-123007 ALPN must not be skipped.
+# SSH still unlocks via trap unlock_ssh EXIT. On DBaaS Trusted Sources lag, fix the
+# DB allowlist then re-run /var/lib/digitalocean/setup-dbaas.sh (runs ALPN there too).
 if ! wait_for_kong_http "${KONG_HTTP_PORT}"; then
   echo "ERROR: Kong not reachable on 127.0.0.1:${KONG_HTTP_PORT} after wait" >&2
   echo "ERROR: Check: docker compose ${COMPOSE_ARGS[*]} ps" >&2
   if [ -f /root/.digitalocean_dbaas_credentials ]; then
-    echo "WARNING: Managed DB path — Studio may 502 until Trusted Sources allow this Droplet" >&2
-    echo "WARNING: Then re-run: /var/lib/digitalocean/setup-dbaas.sh" >&2
-    exit 0
+    echo "ERROR: Managed DB path — Studio may 502 until Trusted Sources allow this Droplet" >&2
+    echo "ERROR: Then re-run: /var/lib/digitalocean/setup-dbaas.sh" >&2
+  else
+    echo "ERROR: Local DB path — Kong must be up for CVE-2026-123007 ALPN checks" >&2
   fi
-  echo "ERROR: Local DB path — Kong must be up for CVE-2026-123007 ALPN checks" >&2
   exit 1
 fi
 

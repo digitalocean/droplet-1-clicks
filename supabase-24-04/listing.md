@@ -10,7 +10,7 @@ Deploy self-hosted Supabase on Ubuntu 24.04 with Docker Compose and Nginx. Supab
 - **PostgreSQL** via the Supabase `db` container (`supabase/postgres`), or DigitalOcean Managed PostgreSQL when **Add a Database** is selected
 - **Nginx** reverse proxy from nginx.org mainline (≥1.31.9; ports 80/443 → Kong on `127.0.0.1:8000`; TLS without HTTP/2)
 - **Certbot** (Snap) for optional custom-domain TLS
-- **UFW** — SSH, HTTP, and HTTPS (public surface). Kong (`8000`/`8443`) and Supavisor/pooler are published on `127.0.0.1` only so they do not bypass UFW via Docker
+- **UFW** — SSH, HTTP, and HTTPS (public surface); Docker publishes filtered via DOCKER-USER. Kong (`8000`/`8443`) and Supavisor/pooler are published on `127.0.0.1` only
 - **postgresql-client** — used on first boot when a Managed Database is attached
 
 ## System Requirements
@@ -115,8 +115,14 @@ Without that checkbox, `/root/.digitalocean_dbaas_credentials` is never injected
 
 - Change the Studio dashboard password after first login if needed (value in `/root/.digitalocean_passwords`)
 - Prefer restricting SSH (and optionally HTTP/HTTPS) with a Cloud Firewall
-- Public entry is nginx on **80/443**. Kong (`8000`/`8443`) and Supavisor/pooler (`5432` / `6543`) are bound to **127.0.0.1** via `docker-compose.override.yml` so Docker publish does not bypass UFW. (Pooler host `5432` is fixed; Managed DB uses its own `POSTGRES_PORT` in `.env` for the remote connection.)
-- To expose the pooler deliberately: add a Cloud Firewall rule for the pooler port, edit `/srv/supabase/supabase/docker/docker-compose.override.yml` to publish on `0.0.0.0` (or a specific interface) instead of `127.0.0.1`, then recreate with the matching compose command from the table above
+- Public entry is nginx on **80/443**. Kong (`8000`/`8443`) and Supavisor/pooler (`5432` / `6543`) are bound to **127.0.0.1** via `docker-compose.override.yml`. Docker-published ports are also filtered via DOCKER-USER (MP-9247). (Pooler host `5432` is fixed; Managed DB uses its own `POSTGRES_PORT` in `.env` for the remote connection.)
+- Extra `-p` / compose publishes need `ufw route allow` on the **container** port (or bind `127.0.0.1:<host>:<container>` / use a Cloud Firewall). Example for a custom app published as `8080:8080`:
+
+```bash
+ufw route allow proto tcp from any to any port 8080 comment 'Custom App'
+```
+
+- To expose the pooler deliberately: add a Cloud Firewall rule for the pooler port, edit `/srv/supabase/supabase/docker/docker-compose.override.yml` to publish on `0.0.0.0` (or a specific interface) instead of `127.0.0.1`, run `ufw route allow proto tcp from any to any port <container-port>`, then recreate with the matching compose command from the table above
 - For production, configure a custom domain and TLS via `/var/supabase/supabase-setup.sh` (HTTPS is HTTP/1.1 only; Kong TLS on `:8443` also has HTTP/2 disabled for CVE-2026-123007)
 - Rotate default JWT / API secrets in `/srv/supabase/supabase/docker/.env` for production use
 

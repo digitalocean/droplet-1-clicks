@@ -1,5 +1,6 @@
 #!/bin/bash
-# Build-time checks for Supabase CVE-2026-123007 + MP-9240 localhost publishes.
+# Build-time checks for Supabase CVE-2026-123007 + MP-9240 localhost publishes
+# + MP-9247 DOCKER-USER / UFW.
 set -euo pipefail
 
 : "${application_version:?application_version must be set}"
@@ -117,6 +118,45 @@ if ! grep -q 'setup-dbaas.sh' "${MOTD}"; then
   echo "regression: MOTD must mention setup-dbaas.sh for DBaaS recovery" >&2
   exit 1
 fi
+# MP-9247: MOTD must document DOCKER-USER filtering for published ports.
+if ! grep -q 'DOCKER-USER' "${MOTD}"; then
+  echo "regression: MOTD must mention DOCKER-USER (MP-9247)" >&2
+  exit 1
+fi
+if ! grep -q 'ufw route allow' "${MOTD}"; then
+  echo "regression: MOTD must mention ufw route allow for extra Docker publishes" >&2
+  exit 1
+fi
+
+# MP-9247 / MP-9297: verify DOCKER-USER was installed by 014-ufw-supabase.sh.
+# Do not resolve 014-ufw-supabase.sh via SCRIPT_DIR — Packer runs this from /tmp
+# and the sibling provisioner script is not left on the droplet.
+INSTALL_UFW_DOCKER=$(resolve_file "/var/lib/digitalocean/install-ufw-docker-user.sh" \
+  "${SUPABASE_DIR}/../common/files/var/lib/digitalocean/install-ufw-docker-user.sh")
+if [ ! -f "${INSTALL_UFW_DOCKER}" ]; then
+  echo "regression: missing install-ufw-docker-user.sh (required by 014-ufw-supabase.sh)" >&2
+  exit 1
+fi
+if [ ! -f /etc/ufw/after.rules ]; then
+  echo "regression: missing /etc/ufw/after.rules" >&2
+  exit 1
+fi
+if ! grep -q '^# BEGIN UFW AND DOCKER$' /etc/ufw/after.rules; then
+  echo "regression: /etc/ufw/after.rules missing DOCKER-USER block (014-ufw-supabase.sh should install it)" >&2
+  exit 1
+fi
+if [ -f /etc/default/ufw ] && grep -qE '^DEFAULT_FORWARD_POLICY=["'\'']?ACCEPT["'\'']?$' /etc/default/ufw; then
+  echo "regression: DEFAULT_FORWARD_POLICY must not be ACCEPT (MP-9247)" >&2
+  exit 1
+fi
+if command -v ufw >/dev/null 2>&1; then
+  ufw_status=$(ufw status 2>/dev/null || true)
+  if echo "${ufw_status}" | grep -qE '\b237[56]/tcp\b'; then
+    echo "regression: UFW must not allow Docker API ports 2375/2376" >&2
+    echo "${ufw_status}" >&2
+    exit 1
+  fi
+fi
 if ! grep -q 'docker-compose.override.yml' "${SETUP_DBAAS}"; then
   echo "regression: setup-dbaas.sh must apply docker-compose.override.yml when starting Compose" >&2
   exit 1
@@ -127,6 +167,15 @@ if ! grep -q 'dbaas_die "missing .*docker-compose.override.yml' "${SETUP_DBAAS}"
 fi
 if ! grep -qE "grep -qE '\\^  db:'" "${ONBOOT}"; then
   echo "regression: 001_onboot must gate post-DBaaS-failure Compose on local db still present" >&2
+  exit 1
+fi
+# Kong unreachable must fail hard on DBaaS too (no soft exit 0 skipping ALPN).
+if grep -n 'wait_for_kong_http' -A20 "${ONBOOT}" | grep -q 'exit 0'; then
+  echo "regression: 001_onboot must not soft-exit 0 when Kong is unreachable (ALPN must gate first boot)" >&2
+  exit 1
+fi
+if ! grep -q 'assert_alpn_no_h2' "${SETUP_DBAAS}"; then
+  echo "regression: setup-dbaas.sh must run ALPN checks after Managed DB compose up" >&2
   exit 1
 fi
 # v1.26.08+ has no analytics service; inventing a bare analytics: overlay breaks compose up.
@@ -319,4 +368,4 @@ else
   echo "regression: supabase-kong not running; compose env injection verified (ALPN checked on first boot)"
 fi
 
-echo "supabase-24-04 regression checks ok (${application_version}, CVE-2026-123007 + MP-9240)"
+echo "supabase-24-04 regression checks ok (${application_version}, CVE-2026-123007 + MP-9240 + MP-9247)"

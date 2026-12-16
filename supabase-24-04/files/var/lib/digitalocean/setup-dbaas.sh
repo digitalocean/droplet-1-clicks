@@ -532,6 +532,34 @@ EOF
     dbaas_die "Managed DB configured but docker compose ${COMPOSE_UP_ARGS[*]} up -d --force-recreate failed — check logs"
   fi
 
+  # After Trusted Sources recovery, verify CVE-2026-123007 (ALPN) once Kong is up.
+  # First-boot onboot also runs these checks; this covers manual setup-dbaas.sh re-runs.
+  KONG_HTTP_PORT="$(sed -n 's/^KONG_HTTP_PORT=//p' "${ENV_FILE}" | tail -n1)"
+  KONG_HTTP_PORT="${KONG_HTTP_PORT:-8000}"
+  KONG_HTTPS_PORT="$(sed -n 's/^KONG_HTTPS_PORT=//p' "${ENV_FILE}" | tail -n1)"
+  KONG_HTTPS_PORT="${KONG_HTTPS_PORT:-8443}"
+  kong_ready=0
+  for _attempt in $(seq 1 60); do
+    if curl -sI --max-time 3 "http://127.0.0.1:${KONG_HTTP_PORT}/" >/dev/null 2>&1; then
+      kong_ready=1
+      break
+    fi
+    sleep 5
+  done
+  if [ "${kong_ready}" -ne 1 ]; then
+    dbaas_die "Managed DB configured but Kong not reachable on 127.0.0.1:${KONG_HTTP_PORT} — check compose / Trusted Sources"
+  fi
+  if [ -f /var/lib/digitalocean/nginx2root-alpn-check.sh ]; then
+    # shellcheck source=/dev/null
+    . /var/lib/digitalocean/nginx2root-alpn-check.sh
+    if ! assert_alpn_no_h2 "Kong HTTPS" 127.0.0.1 "${KONG_HTTPS_PORT}"; then
+      dbaas_die "CVE-2026-123007 mitigation failed (Kong still offers HTTP/2 on :${KONG_HTTPS_PORT})"
+    fi
+    if curl -sI --http2-prior-knowledge "http://127.0.0.1:${KONG_HTTP_PORT}/" 2>/dev/null | head -1 | grep -qi 'HTTP/2'; then
+      dbaas_die "CVE-2026-123007 mitigation failed (Kong cleartext HTTP/2 on :${KONG_HTTP_PORT})"
+    fi
+  fi
+
   trap - ERR
   echo "Supabase configured to use Managed PostgreSQL at ${PG_HOST}:${PG_PORT}/${PG_DB}"
 fi
