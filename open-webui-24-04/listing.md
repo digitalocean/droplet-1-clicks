@@ -45,8 +45,6 @@ Docker-published ports are filtered via DOCKER-USER. Open WebUI publishes `3000:
 ufw route allow proto tcp from any to any port 6379 comment 'Custom App'
 ```
 
-Docker API ports **2375/2376** are not opened.
-
 ## Support
 
 - [Open WebUI documentation](https://docs.openwebui.com/)
