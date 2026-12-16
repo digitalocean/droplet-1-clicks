@@ -14,6 +14,12 @@ cat <<EOF
 ********************************************************************************
 
 Welcome to DigitalOcean's Apache Superset Droplet.
+To keep this Droplet secure, the UFW firewall is enabled.
+All ports are BLOCKED except 22 (SSH), 80 (HTTP), and 443 (HTTPS).
+PostgreSQL 5432 is allowed only on docker0 (Docker bridge).
+Docker-published ports are filtered via DOCKER-USER; extra -p / compose
+publishes need ufw route allow on the *container* port (or bind
+127.0.0.1:<host>:<container> / use a Cloud Firewall).
 
 Superset is a data exploration and visualization platform. The web UI is
 published with Caddy (HTTPS) and the application listens on 127.0.0.1:8088.
