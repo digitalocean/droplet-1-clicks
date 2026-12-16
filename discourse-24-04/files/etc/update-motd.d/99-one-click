@@ -8,13 +8,25 @@ cat <<EOF
 
 Welcome to the DigitalOcean Discourse 1-Click Application
 
-On your first login you will be prompted to configure your Discourse installation.
+On your first login you will be prompted to configure your Discourse installation
+(admin email → hostname → SMTP or skip for Discourse ID login).
 
 All Discourse scripts and files may be found in /var/discourse and the setup
 utility can be run again by launching discourse-setup in that directory.
 
 HTTPS in the Discourse container uses HTTP/1.1 only (HTTP/2 disabled) for
 CVE-2026-123007 mitigation.
+
+Security & Firewall:
+  UFW firewall is enabled with these open ports:
+    - 22 (SSH)
+    - 80 (HTTP)
+    - 443 (HTTPS)
+  Docker-published ports are filtered via DOCKER-USER. Discourse publishes
+  80:80 and 443:443, so the matching ufw route allow rules use container
+  ports 80 and 443. Extra -p / compose publishes need ufw route allow on
+  the *container* port, e.g. ufw route allow proto tcp from any to any port 6379
+  (or bind 127.0.0.1:<host>:<container>).
 
 For help and more information, visit https://do.co/3dmapBw
 
