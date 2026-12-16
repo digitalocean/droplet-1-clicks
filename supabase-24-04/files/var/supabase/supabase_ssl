@@ -3,7 +3,9 @@ map $http_upgrade $connection_upgrade {
     '' close;
 }
 upstream kong {
-  	server localhost:8000;
+  	# Must be IPv4 loopback: MP-9240 publishes Kong on 127.0.0.1 only.
+  	# "localhost" often resolves to ::1 first and yields nginx 502.
+  	server 127.0.0.1:8000;
 }
 # enforce HTTPS
 server {

@@ -61,7 +61,14 @@ patch_kong_env() {
 
 restart_kong_if_running() {
   if docker ps --format '{{.Names}}' | grep -qx supabase-kong; then
+    # Include override so Kong recreate does not re-publish 0.0.0.0 (MP-9240).
     local -a args=(-f docker-compose.yml)
+    if [ -f "${COMPOSE_DIR}/docker-compose.override.yml" ]; then
+      args+=(-f docker-compose.override.yml)
+    else
+      echo "ERROR: missing ${COMPOSE_DIR}/docker-compose.override.yml" >&2
+      return 1
+    fi
     if [ -f "${COMPOSE_DIR}/docker-compose.dbaas.yml" ]; then
       args+=(-f docker-compose.dbaas.yml)
     fi
