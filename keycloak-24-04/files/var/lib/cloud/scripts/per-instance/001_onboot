@@ -65,6 +65,7 @@ docker build --build-arg="STORE_PASS=${KEYSTORE_PASSWORD}" /var/digitalocean/. -
 # Run keycloak image with network mode set to host,
 # so Keycloak connects to the Postgres as localhost, not docker internal host.
 # Do not set KC_PROXY_HEADERS: port 8443 is exposed to clients and must not trust X-Forwarded-* from the Internet.
+# Management/health (9000) stays on loopback — UFW does not allow it publicly (MP-9247 / MP-9289).
 docker run -d --network=host \
   --name keycloak \
   -e KEYCLOAK_ADMIN=admin \
@@ -74,6 +75,7 @@ docker run -d --network=host \
   -e KC_DB_USERNAME=${DB_USER} \
   -e KC_DB_PASSWORD=${DB_PASS} \
   -e KC_HOSTNAME=${DROPLET_IP} \
+  -e KC_HTTP_MANAGEMENT_HOST=127.0.0.1 \
   local-keycloak \
   start \
   --https-key-store-password=${KEYSTORE_PASSWORD} \
@@ -81,10 +83,8 @@ docker run -d --network=host \
 
 echo "$(date -u +"%Y-%m-%dT%H:%M:%SZ") Keycloak container started" >>/var/log/one_click_setup.log
 
-
-# Allow ports used by keycloak for redirecting
-ufw allow 8443
-ufw allow 9000
+# UFW INPUT for 8443 (+ SSH / Nginx) is configured at image build (020-ufw.sh).
+# Host networking does not need ufw route allow for Keycloak itself.
 
 # Remove the ssh force logout command
 sed -e '/Match User root/d' \

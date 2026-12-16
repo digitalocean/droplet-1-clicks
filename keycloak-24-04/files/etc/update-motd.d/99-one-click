@@ -27,7 +27,13 @@ cat <<EOF
 
 Welcome to DigitalOcean's 1-Click Keycloak Droplet.
 To keep this Droplet secure, the UFW firewall is enabled.
-All ports are BLOCKED except 22 (SSH), 80 (HTTP), 443 (HTTPS), 8443 and 9000 (Keycloak ports).
+All ports are BLOCKED except 22 (SSH), 80 (HTTP), 443 (HTTPS), and 8443 (Keycloak HTTPS).
+
+Docker-published ports (-p / compose ports:) are filtered via DOCKER-USER.
+Keycloak uses host networking, so 8443 is allowed on the UFW INPUT chain.
+Extra container publishes need:
+  ufw route allow proto tcp from any to any port <container-port>
+(or bind 127.0.0.1:<port>:<port>). Management/health (9000) listens on 127.0.0.1 only.
 
 The admin console uses HTTPS only. Port 80 sends a redirect to HTTPS on 8443 (self-signed until you add a domain and run Certbot). Use https://${myip}:8443 or open http://${myip} and follow the redirect.
 
