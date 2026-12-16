@@ -188,7 +188,8 @@ Localhost SSH trust is attempted/verified on first boot (SSH port **22** for Val
 
 ### Firewall Rules (UFW)
 
-The following ports are automatically configured:
+The following ports are automatically configured (INPUT + `ufw route allow`
+for Docker-published ports via DOCKER-USER):
 
 | Port | Service | Description |
 |------|---------|-------------|
@@ -198,6 +199,11 @@ The following ports are automatically configured:
 | 8000 | Coolify UI | Web interface |
 | 6001 | Realtime | Real-time updates |
 | 6002 | Soketi | WebSocket server |
+
+Extra Docker publishes (`-p` / compose `ports:`) need an explicit route allow
+on the **container** port (Coolify UI is `8000:8080`, so the built-in rule is
+for **8080**), e.g. `ufw route allow proto tcp from any to any port 3000`,
+or bind `127.0.0.1:<host>:<container>` / use a Cloud Firewall.
 
 ### Docker Network
 

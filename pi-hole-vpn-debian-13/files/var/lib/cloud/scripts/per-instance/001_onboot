@@ -1,0 +1,106 @@
+#!/bin/bash
+# First-boot setup for Pi-hole VPN (WireGuard + Pi-hole + Unbound).
+# Secrets/keys are generated here so each Droplet is unique.
+set -euo pipefail
+
+export DEBIAN_FRONTEND=noninteractive
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+MARKER=/var/lib/digitalocean/pi-hole-vpn-initialized
+PROGRESS=/var/lib/digitalocean/pi-hole-vpn-setup-status
+LOG=/var/log/pi-hole-vpn-onboot.log
+mkdir -p /var/lib/digitalocean /var/log
+
+unlock_ssh() {
+  sed -e '/Match User root/d' \
+      -e '/.*ForceCommand.*droplet.*/d' \
+      -i /etc/ssh/sshd_config
+  systemctl restart ssh || systemctl restart sshd || true
+}
+
+status() {
+  printf '%s\n' "$1" | tee "${PROGRESS}"
+}
+
+fail_status() {
+  status "FAILED — see ${LOG} — retry: /opt/retry-pi-hole-vpn-setup.sh"
+  unlock_ssh
+}
+
+# Unlock SSH immediately so first-boot (esp. Pi-hole) does not block login for 5–15+ minutes.
+# Users can: tail -f /var/log/pi-hole-vpn-onboot.log
+unlock_ssh
+trap 'fail_status' ERR
+trap unlock_ssh EXIT
+
+exec > >(tee -a "${LOG}") 2>&1
+
+if [ -f "${MARKER}" ]; then
+  status "complete"
+  echo "Pi-hole VPN already initialized; skipping."
+  exit 0
+fi
+
+echo "==== Pi-hole VPN first-boot setup starting $(date -u) ===="
+status "starting — SSH is unlocked; setup continues in background log"
+
+chmod +x /opt/pi-hole-vpn/iface.sh \
+         /opt/pi-hole-vpn/*.sh \
+         /opt/start-pi-hole-vpn.sh \
+         /opt/stop-pi-hole-vpn.sh \
+         /opt/restart-pi-hole-vpn.sh \
+         /opt/status-pi-hole-vpn.sh \
+         /opt/update-pi-hole-vpn.sh \
+         /opt/regen-vpn-keys.sh \
+         /opt/retry-pi-hole-vpn-setup.sh \
+         /etc/update-motd.d/99-one-click
+
+# Ensure base README exists
+if [ ! -f /root/README ] && [ -f /root/README.txt ]; then
+  cp /root/README.txt /root/README
+fi
+
+status "configuring firewall"
+/opt/pi-hole-vpn/01-firewall.sh
+
+status "configuring WireGuard (generating keys)"
+/opt/pi-hole-vpn/02-wireguard.sh 1
+/opt/pi-hole-vpn/05-readme-wireguard.sh
+
+status "ensuring host DNS works for package downloads"
+/opt/pi-hole-vpn/00-ensure-host-dns.sh
+
+status "configuring Unbound"
+/opt/pi-hole-vpn/04-unbound.sh
+
+status "installing Pi-hole (this step can take several minutes)"
+/opt/pi-hole-vpn/03-pihole.sh
+
+# Pi-hole installer may rewrite resolv.conf again — keep host DNS usable
+/opt/pi-hole-vpn/00-ensure-host-dns.sh
+
+# Pick up baked pihole-FTL drop-in (After=wg-quick@wg0)
+systemctl daemon-reload || true
+
+# Refresh MOTD once more so password is included after Pi-hole install
+if [ -f /root/.pihole_password ] && [ -f /var/lib/digitalocean/wireguard-motd.txt ]; then
+  if ! grep -q 'Pi-hole admin password:' /var/lib/digitalocean/wireguard-motd.txt; then
+    {
+      echo
+      echo "Pi-hole admin password: $(cat /root/.pihole_password)"
+      echo "Reset with: pihole setpassword"
+      echo "Admin UI (on VPN): http://pi.hole/admin"
+    } >> /var/lib/digitalocean/wireguard-motd.txt
+  fi
+fi
+
+status "verifying stack health"
+/opt/pi-hole-vpn/assert-stack-healthy.sh
+
+# Refresh Marketplace pins from live Core/Web/FTL (autoupdate reads application.info).
+# Fail closed: do not mark complete with stale / missing application_version.
+/opt/pi-hole-vpn/sync-application-info.sh
+
+date -u > "${MARKER}"
+status "complete"
+echo "==== Pi-hole VPN first-boot setup complete $(date -u) ===="

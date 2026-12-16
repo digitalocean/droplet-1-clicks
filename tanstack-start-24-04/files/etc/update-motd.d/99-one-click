@@ -1,0 +1,63 @@
+#!/bin/sh
+#
+# Configured as part of the DigitalOcean 1-Click Image build process
+
+# Read in the passwords....
+. /root/.digitalocean_passwords
+
+myip=$(hostname -I | awk '{print$1}')
+cat <<EOF
+********************************************************************************
+
+Welcome to DigitalOcean's 1-Click TanStack Start Droplet.
+To keep this Droplet secure, the UFW firewall is enabled.
+All ports are BLOCKED except 22 (SSH), 80 (HTTP), and 443 (HTTPS).
+
+In a web browser, view the sample app at: http://${myip}
+
+Software on this image:
+  * Ubuntu 24.04 LTS
+  * Node.js LTS + npm
+  * TanStack Start (sample app in /var/www/app)
+  * Nginx (reverse proxy on port 80 → localhost:3000)
+  * PM2 (process manager, user: tanstack)
+  * Certbot (python3-certbot-nginx)
+
+Credentials:
+  * Application user: ${TANSTACK_USER}
+  * Password file: /root/.digitalocean_passwords (TANSTACK_USER_PASSWORD)
+  * Setup log: /var/log/one_click_setup.log
+
+Replace the sample with your own app:
+  1. Wipe including dotfiles, then clone into /var/www/app:
+       find /var/www/app -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+       git clone https://github.com/you/your-app.git /var/www/app
+  2. Restore PM2 ecosystem (127.0.0.1:3000 + Nitro bind env):
+       cp /opt/tanstack-start-ecosystem.config.cjs /var/www/app/ecosystem.config.cjs
+       chown -R tanstack:tanstack /var/www/app
+  3. Build with Nitro Node start script:
+       # package.json: "start": "node .output/server/index.mjs"
+       sudo -u tanstack -H bash -lc 'cd /var/www/app && npm install && npm run build'
+  4. Restart PM2:
+       sudo -u tanstack pm2 delete tanstack-start || true
+       sudo -u tanstack pm2 start /var/www/app/ecosystem.config.cjs
+       sudo -u tanstack pm2 save
+  5. If your app uses a different port, edit /etc/nginx/sites-available/default
+     and run: sudo systemctl reload nginx
+
+Add a domain with HTTPS:
+  1. Point your domain's A record at ${myip}
+  2. sudo certbot --nginx -d example.com -d www.example.com
+
+Management helpers:
+  * /opt/start-tanstack-start.sh
+  * /opt/stop-tanstack-start.sh
+  * /opt/restart-tanstack-start.sh
+  * /opt/status-tanstack-start.sh
+  * /opt/update-tanstack-start.sh
+
+For help and more information, visit https://tanstack.com/start
+
+********************************************************************************
+To delete this message of the day: rm -rf $(readlink -f "${0}")
+EOF

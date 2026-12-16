@@ -1,0 +1,16 @@
+#!/bin/bash
+
+echo "***********************************"
+echo "First Run Pocketbase"
+echo "***********************************"
+
+# enable and start service
+systemctl enable pocketbase.service
+systemctl start pocketbase
+
+# Remove the ssh force logout command
+sed -e '/Match User root/d' \
+    -e '/.*ForceCommand.*droplet.*/d' \
+    -i /etc/ssh/sshd_config
+
+systemctl restart ssh
