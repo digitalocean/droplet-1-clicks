@@ -4,12 +4,12 @@ This repository contains the Packer builder configuration for creating a Digital
 
 ## Overview
 
-Conduktor Console is an enterprise-grade platform for managing Apache Kafka clusters. This 1-Click App packages Conduktor Console 1.49.0 with all necessary dependencies, pre-configured and ready to use on DigitalOcean.
+Conduktor Console is an enterprise-grade platform for managing Apache Kafka clusters. This 1-Click App packages Conduktor Console 1.49.1 with all necessary dependencies, pre-configured and ready to use on DigitalOcean.
 
 ## What's Included
 
-- **Conduktor Console 1.49.0** - Main application
-- **Conduktor Monitoring (Cortex) 1.49.0** - Metrics and monitoring
+- **Conduktor Console 1.49.1** - Main application
+- **Conduktor Monitoring (Cortex) 1.49.1** - Metrics and monitoring
 - **PostgreSQL 14** - Database backend
 - **Docker & Docker Compose** - Container runtime
 - **UFW Firewall** - Pre-configured security
@@ -81,7 +81,7 @@ conduktor-console-24-04/
 
    **To build with a specific Conduktor version:**
    ```bash
-   packer build -var 'application_version=1.49.0' conduktor-console-24-04/template.json
+   packer build -var 'application_version=1.49.1' conduktor-console-24-04/template.json
    ```
 
 The build process will:
@@ -145,13 +145,13 @@ The Packer template defines:
   - `image_name`: Snapshot name with timestamp
   - `apt_packages`: List of packages to install
   - `application_name`: "Conduktor Console"
-  - `application_version`: Conduktor version (default: "1.49.0")
+  - `application_version`: Conduktor version (default: "1.49.1")
 - **Builder**: DigitalOcean droplet specs (Ubuntu 24.04, 2 CPU, 4GB RAM)
 - **Provisioners**: File copying and shell script execution
 
 To use a different Conduktor version, override the `application_version` variable:
 ```bash
-packer build -var 'application_version=1.49.0' conduktor-console-24-04/template.json
+packer build -var 'application_version=1.49.1' conduktor-console-24-04/template.json
 ```
 
 ### docker-compose.yml
@@ -218,15 +218,15 @@ Users should:
 
 Edit `template.json`:
 ```json
-"application_version": "1.49.0"
+"application_version": "1.49.1"
 ```
 
 And update the image tag in `files/opt/conduktor/docker-compose.yml`:
 ```yaml
 conduktor-console:
-  image: conduktor/conduktor-console:1.49.0
+  image: conduktor/conduktor-console:1.49.1
 conduktor-monitoring:
-  image: conduktor/conduktor-console-cortex:1.49.0
+  image: conduktor/conduktor-console-cortex:1.49.1
 ```
 
 ### Adjusting Resources
@@ -349,6 +349,9 @@ When contributing updates:
 
 ## Version History
 
+- **1.49.1**
+  - Conduktor Console 1.49.1
+  - Conduktor Monitoring (Cortex) 1.49.1
 - **1.49.0**
   - Conduktor Console 1.49.0
   - Conduktor Monitoring (Cortex) 1.49.0

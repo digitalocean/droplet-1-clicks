@@ -2,7 +2,7 @@
 set -eu
 
 # Get the application version from environment variable (set by Packer)
-CONDUKTOR_VERSION="${application_version:-1.49.0}"
+CONDUKTOR_VERSION="${application_version:-1.49.1}"
 
 # DOCKER-USER so published ports honor UFW route rules (MP-9247 / MP-9285)
 if [ -x /var/lib/digitalocean/install-ufw-docker-user.sh ]; then
