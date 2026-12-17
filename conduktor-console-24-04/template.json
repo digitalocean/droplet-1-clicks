@@ -4,7 +4,7 @@
     "image_name": "conduktor-console-24-04-snapshot-{{timestamp}}",
     "apt_packages": "apt-transport-https ca-certificates curl software-properties-common git build-essential libsystemd-dev jq unzip docker.io docker-compose-v2 postgresql-client pwgen",
     "application_name": "Conduktor Console",
-    "application_version": "1.40.0"
+    "application_version": "1.49.1"
   },
   "sensitive-variables": ["do_api_token"],
   "builders": [
@@ -49,6 +49,7 @@
       "type": "shell",
       "environment_vars": [
         "DEBIAN_FRONTEND=noninteractive",
+        "NEEDRESTART_SUSPEND=1",
         "LC_ALL=C",
         "LANG=en_US.UTF-8",
         "LC_CTYPE=en_US.UTF-8"
