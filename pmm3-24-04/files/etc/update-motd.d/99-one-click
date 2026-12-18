@@ -20,9 +20,6 @@ Service management:
   Logs:    docker logs -f pmm-server
   Restart: docker restart pmm-server
 
-After PMM upgrades, re-run the nginx HTTP/2 mitigation:
-  /var/lib/digitalocean/pmm-mitigate-nginx2root.sh
-
 Security & Firewall:
   UFW firewall is enabled with these open ports:
     - 22 (SSH)

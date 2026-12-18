@@ -17,7 +17,6 @@ echo "Installing PMM3 ${application_version}..."
 cd /opt/pmm3
 /bin/bash get-pmm.sh -t "${application_version}"
 
-chmod +x /var/lib/digitalocean/pmm-mitigate-nginx2root.sh
 echo "Waiting for pmm-server container to start..."
 for _ in $(seq 1 60); do
   if docker ps --filter name=pmm-server --filter status=running -q | grep -q .; then
@@ -25,9 +24,30 @@ for _ in $(seq 1 60); do
   fi
   sleep 5
 done
-# Mitigation waits internally for PMM TLS cert /v1/readyz before nginx -t.
-/var/lib/digitalocean/pmm-mitigate-nginx2root.sh
-systemctl enable pmm-mitigate-nginx2root.service
+
+# Wait for /v1/readyz so Packer regression does not race an unready container.
+# Certificate may appear before the API is ready; do not break on cert alone.
+PMM_READY_TIMEOUT="${PMM_READY_TIMEOUT:-600}"
+echo "Waiting for PMM /v1/readyz (timeout ${PMM_READY_TIMEOUT}s)..."
+start=$(date +%s)
+while true; do
+  if ! docker ps --filter name=pmm-server --filter status=running -q | grep -q .; then
+    echo "ERROR: pmm-server is not running" >&2
+    exit 1
+  fi
+  code=$(curl -ksS -o /dev/null -w '%{http_code}' --connect-timeout 5 --max-time 15 \
+    "https://127.0.0.1:443/v1/readyz" 2>/dev/null || echo "000")
+  if [ "${code}" = "200" ]; then
+    echo "PMM /v1/readyz returned 200"
+    break
+  fi
+  now=$(date +%s)
+  if [ $((now - start)) -ge "${PMM_READY_TIMEOUT}" ]; then
+    echo "ERROR: timed out waiting for /v1/readyz=200 (last=${code})" >&2
+    exit 1
+  fi
+  sleep 5
+done
 
 # Create first-login setup script
 cat > /opt/pmm3/setup.sh << 'EOF'
@@ -86,7 +106,6 @@ echo -e "${YELLOW}Service Management:${NC}"
 echo "  • Check status: docker ps --filter name=pmm-server"
 echo "  • View logs: docker logs -f pmm-server"
 echo "  • Restart: docker restart pmm-server"
-echo "  • After PMM upgrades: /var/lib/digitalocean/pmm-mitigate-nginx2root.sh"
 echo ""
 echo -e "${YELLOW}Security Information:${NC}"
 echo "To keep this Droplet secure, the UFW firewall is enabled."
@@ -201,7 +220,6 @@ PMM Server runs as a Docker container (`pmm-server`).
 3. Set up proper firewall rules
 4. Regular security updates
 5. Monitor access logs
-6. HTTP/2 is disabled inside `pmm-server` for CVE-2026-123007; re-run `/var/lib/digitalocean/pmm-mitigate-nginx2root.sh` after container upgrades
 
 ## Firewall (DOCKER-USER)
 
