@@ -59,6 +59,16 @@ key may have been exposed. Restart alone is not enough; recreate the container:
   docker stop open-webui && docker rm open-webui
   /opt/start-open-webui.sh
 
+Security & Firewall:
+  UFW firewall is enabled with these open ports:
+    - 22 (SSH)
+    - 3000 (Open WebUI)
+  Docker-published ports are filtered via DOCKER-USER. Open WebUI publishes
+  3000:8080, so the matching ufw route allow uses container port 8080.
+  Extra -p / compose publishes need ufw route allow on the *container* port,
+  e.g. ufw route allow proto tcp from any to any port 6379
+  (or bind 127.0.0.1:<host>:<container> / use a Cloud Firewall).
+
 ********************************************************************************
 To delete this message of the day: rm -rf $(readlink -f ${0})
 EOF
