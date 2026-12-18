@@ -93,8 +93,6 @@ EOF
 fi
 systemctl reload postgresql
 
-ufw allow in on docker0 to any port 5432 proto tcp comment 'PostgreSQL from Docker bridge'
-
 echo "Building ${IMAGE_REF} from the digest-pinned official image"
 docker build --platform linux/amd64 -t "$IMAGE_REF" /opt/superset
 

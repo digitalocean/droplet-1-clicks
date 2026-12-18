@@ -18,7 +18,8 @@ superset-24-04/
 ├── README.md
 ├── listing.md
 ├── scripts/
-│   └── 010-superset.sh
+│   ├── 010-superset.sh
+│   └── 014-ufw-superset.sh
 └── files/
     ├── etc/
     │   ├── caddy/Caddyfile.tmp
@@ -78,7 +79,7 @@ make build-superset-24-04
 - PostgreSQL 16, listening on the Docker bridge gateway, with UFW allowing port 5432 only on `docker0`
 - Caddy, enabled on first boot
 - fail2ban
-- UFW for SSH, HTTP, and HTTPS (`common/scripts/014-ufw-http.sh`)
+- UFW (`scripts/014-ufw-superset.sh`): SSH, HTTP, HTTPS, and PostgreSQL on `docker0` only; Docker publishes filtered via DOCKER-USER
 
 No admin password, metadata password, or secret key is created during the Packer build.
 
@@ -114,5 +115,7 @@ The helper builds `superset-local:<version>` from `apache/superset:<version>`, r
 - MOTD shows the admin password only when `/var/lib/superset/setup-complete` exists
 - `systemctl status superset` and `systemctl status caddy` are active
 - `ufw status` shows 22, 80, and 443, and PostgreSQL only on `docker0`
+- `# BEGIN UFW AND DOCKER` is present in `/etc/ufw/after.rules`; MOTD mentions DOCKER-USER
+- Port 8088 is not reachable on the public interface
 - A second Droplet from the same snapshot gets a different admin password
 - `/opt/update-superset.sh --list` works; optional pin install e.g. `/opt/update-superset.sh 6.1.0`
