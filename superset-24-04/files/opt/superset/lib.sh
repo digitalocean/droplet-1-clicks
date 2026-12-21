@@ -1,5 +1,41 @@
 #!/bin/bash
 
+# Resolve Flask-Caching / psycopg2-binary exact pins from apache/superset@<tag>.
+# Used by Packer (010-superset.sh) and /opt/update-superset.sh.
+# Prints two lines: Flask-Caching version, then psycopg2-binary version.
+resolve_python_dep_pins() {
+  local tag="$1"
+  SUPERSET_TAG="$tag" python3 - <<'PY'
+import os, re, sys, urllib.request
+
+tag = os.environ["SUPERSET_TAG"]
+
+def fetch(path: str) -> str:
+    url = f"https://raw.githubusercontent.com/apache/superset/{tag}/{path}"
+    with urllib.request.urlopen(url, timeout=30) as resp:
+        return resp.read().decode()
+
+base_txt = fetch("requirements/base.txt")
+pyproject = fetch("pyproject.toml")
+
+fc_m = re.search(r"(?im)^flask-caching==([0-9][^\s#]+)", base_txt)
+pg_m = re.search(r"psycopg2-binary==([0-9][^\"'\s,\]]*)", pyproject)
+fc = fc_m.group(1) if fc_m else ""
+pg = pg_m.group(1) if pg_m else ""
+if not fc or not pg:
+    missing_fc = fc if fc else "?"
+    missing_pg = pg if pg else "?"
+    print(
+        f"Could not resolve Flask-Caching/psycopg2-binary pins for apache/superset@{tag}",
+        file=sys.stderr,
+    )
+    print(f"  Flask-Caching={missing_fc} psycopg2-binary={missing_pg}", file=sys.stderr)
+    sys.exit(1)
+print(fc)
+print(pg)
+PY
+}
+
 superset_image() {
   if [[ ! -s /etc/superset/image-ref ]]; then
     echo "Missing /etc/superset/image-ref. Re-run the image install." >&2

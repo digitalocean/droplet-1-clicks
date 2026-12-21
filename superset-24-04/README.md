@@ -1,10 +1,10 @@
 # Apache Superset 1-Click Droplet Builder
 
-Packer builder for an Ubuntu 24.04 DigitalOcean Marketplace image that runs Apache Superset 6.1.0.
+Packer builder for an Ubuntu 24.04 DigitalOcean Marketplace image that runs Apache Superset.
 
 ## Overview
 
-Superset runs from a local Docker image. The Dockerfile starts from the official `apache/superset` 6.1.0 linux/amd64 image, pinned by digest, and installs `Flask-Caching==2.3.1` and `psycopg2-binary==2.9.9`. The container listens on `127.0.0.1:8088`. Caddy publishes HTTPS with a Let's Encrypt short-lived certificate.
+Superset runs from a local Docker image. At Packer build time, `scripts/010-superset.sh` resolves the linux/amd64 digest for `apache/superset:${application_version}` from Docker Hub, fetches `Flask-Caching` / `psycopg2-binary` pins from that Superset tag’s `requirements/base.txt` and `pyproject.toml` (via `/opt/superset/lib.sh`), and builds `/opt/superset/Dockerfile` with those `--build-arg` values. The default `application_version` in `template.json` is `6.1.0`. The container listens on `127.0.0.1:8088`. Caddy publishes HTTPS with a Let's Encrypt short-lived certificate.
 
 Metadata starts on local PostgreSQL 16 (database `superset`). When `/root/.digitalocean_dbaas_credentials` contains `db_protocol="postgresql"`, first boot waits up to 10 minutes and, after setup succeeds, points `SUPERSET__SQLALCHEMY_DATABASE_URI` at that cluster. Analytics databases are not pre-provisioned; users add them in the Superset UI.
 
@@ -49,11 +49,10 @@ superset-24-04/
 
 | Component | Pin |
 |-----------|-----|
-| Application version | `6.1.0` in `template.json` |
-| Base image tag digest (multi-arch) | `sha256:16b50bbef6648912a79e3293d418fefa743ce555d36c5af6b85d859119ed7f88` |
-| Base image linux/amd64 digest (`FROM`) | `sha256:8b0426ef41beba328549e45371ea181f1c6761a871f167565cdab33c76057fe1` |
-| Flask-Caching | `2.3.1` |
-| psycopg2-binary | `2.9.9` |
+| Application version | `application_version` in `template.json` (default `6.1.0`; override with Packer `-var`) |
+| Base image linux/amd64 digest (`FROM`) | Resolved at Packer build from Docker Hub for `apache/superset:${application_version}` — not hard-coded |
+| Flask-Caching | Resolved from `apache/superset@${application_version}` `requirements/base.txt` |
+| psycopg2-binary | Resolved from `apache/superset@${application_version}` `pyproject.toml` (`postgres` extra) |
 | Builder size | `s-4vcpu-8gb` (product minimum is 8 GB RAM) |
 
 ## Build Requirements
@@ -74,7 +73,7 @@ make build-superset-24-04
 
 ## What Gets Installed
 
-- Docker Engine and the locally built `superset-local:6.1.0` image
+- Docker Engine and the locally built `superset-local:<application_version>` image
 - PostgreSQL 16, listening on the Docker bridge gateway, with UFW allowing port 5432 only on `docker0`
 - Caddy, enabled on first boot
 - fail2ban
