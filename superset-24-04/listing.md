@@ -12,7 +12,7 @@ Apache Superset is a web application for exploring data and building dashboards.
 
 ## Key Features
 
-- Official Superset 6.1.0 image, pinned by digest and rebuilt locally with `Flask-Caching` 2.3.1 and `psycopg2-binary` 2.9.9
+- Official Superset image for the Marketplace `application_version`, pinned by linux/amd64 digest at image build and rebuilt locally with that release’s `Flask-Caching` and `psycopg2-binary` pins
 - Caddy reverse proxy with a Let's Encrypt short-lived certificate
 - Helper scripts to start, stop, restart, check status, rebuild the pinned image, and attach a custom domain
 - UFW allows SSH, HTTP, and HTTPS, plus PostgreSQL from the Docker bridge only
@@ -30,8 +30,8 @@ Superset needs at least 8 GB of RAM. Smaller Droplets will run out of memory whi
 ## Included System Components
 
 - **Ubuntu 24.04 LTS**
-- **Apache Superset 6.1.0** (Docker image built on this Droplet from the digest-pinned official image)
-- **Flask-Caching 2.3.1** and **psycopg2-binary 2.9.9**
+- **Apache Superset** at the Marketplace `application_version` (Docker image built on this Droplet from the digest-pinned official image)
+- **Flask-Caching** and **psycopg2-binary** pinned to that Superset release
 - **PostgreSQL 16** for local metadata (optional Managed Postgres)
 - **Caddy** on ports 80 and 443, proxying to `127.0.0.1:8088`
 - **UFW** and **fail2ban**

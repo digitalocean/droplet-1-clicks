@@ -1,19 +1,55 @@
 #!/bin/bash
 set -euo pipefail
 
+# shellcheck source=/dev/null
+source /opt/superset/lib.sh
+
 if [[ -z "${application_version:-}" ]]; then
   echo "application_version is not set. It must come from template.json." >&2
   exit 1
 fi
-APP_VERSION="$application_version"
-IMAGE_REF="superset-local:${APP_VERSION}"
-AMD64_DIGEST="sha256:8b0426ef41beba328549e45371ea181f1c6761a871f167565cdab33c76057fe1"
-
-if ! grep -q "$APP_VERSION" /opt/superset/Dockerfile \
-  || ! grep -q "$AMD64_DIGEST" /opt/superset/Dockerfile; then
-  echo "Dockerfile digest and application_version ${APP_VERSION} are not the same Superset release." >&2
+APP_VERSION="${application_version#v}"
+if [[ -z "$APP_VERSION" || "$APP_VERSION" == "latest" || "$APP_VERSION" == "Latest" ]]; then
+  echo "application_version must be a concrete semver tag (got: ${application_version})." >&2
   exit 1
 fi
+IMAGE_REF="superset-local:${APP_VERSION}"
+
+# Resolve the linux/amd64 digest for apache/superset:<tag> from the registry.
+# No digest is hard-coded in-repo; Packer -var application_version=… drives the pin.
+resolve_amd64_digest() {
+  local tag="$1"
+  local token digest
+  token="$(curl -fsSL \
+    "https://auth.docker.io/token?service=registry.docker.io&scope=repository:apache/superset:pull" \
+    | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')"
+  digest="$(curl -fsSL \
+    -H "Authorization: Bearer ${token}" \
+    -H "Accept: application/vnd.docker.distribution.manifest.list.v2+json,application/vnd.oci.image.index.v1+json" \
+    "https://registry-1.docker.io/v2/apache/superset/manifests/${tag}" \
+    | python3 -c '
+import json, sys
+data = json.load(sys.stdin)
+for m in data.get("manifests") or []:
+    p = m.get("platform") or {}
+    if p.get("os") == "linux" and p.get("architecture") == "amd64" and not p.get("variant"):
+        print(m["digest"])
+        break
+')"
+  if [[ -z "$digest" || "$digest" != sha256:* ]]; then
+    echo "Could not resolve linux/amd64 digest for apache/superset:${tag}" >&2
+    return 1
+  fi
+  printf '%s\n' "$digest"
+}
+
+AMD64_DIGEST="$(resolve_amd64_digest "$APP_VERSION")"
+echo "Resolved apache/superset:${APP_VERSION} linux/amd64 -> ${AMD64_DIGEST}"
+
+mapfile -t _DEP_PINS < <(resolve_python_dep_pins "$APP_VERSION")
+FLASK_CACHING_VERSION="${_DEP_PINS[0]}"
+PSYCOPG2_BINARY_VERSION="${_DEP_PINS[1]}"
+echo "Resolved python deps for ${APP_VERSION}: Flask-Caching==${FLASK_CACHING_VERSION} psycopg2-binary==${PSYCOPG2_BINARY_VERSION}"
 
 install -m 0755 -d /etc/apt/keyrings
 curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
@@ -95,16 +131,21 @@ systemctl reload postgresql
 
 ufw allow in on docker0 to any port 5432 proto tcp comment 'PostgreSQL from Docker bridge'
 
-echo "Building ${IMAGE_REF} from the digest-pinned official image"
-docker build --platform linux/amd64 -t "$IMAGE_REF" /opt/superset
+echo "Building ${IMAGE_REF} from apache/superset@${AMD64_DIGEST}"
+docker build --platform linux/amd64 \
+  --build-arg "SUPERSET_DIGEST=${AMD64_DIGEST}" \
+  --build-arg "FLASK_CACHING_VERSION=${FLASK_CACHING_VERSION}" \
+  --build-arg "PSYCOPG2_BINARY_VERSION=${PSYCOPG2_BINARY_VERSION}" \
+  -t "$IMAGE_REF" \
+  /opt/superset
 
 docker run --rm --entrypoint python3 "$IMAGE_REF" -c \
-  'import flask_caching, psycopg2, importlib.metadata as m
-fc = m.version("Flask-Caching")
-pg = m.version("psycopg2-binary")
-assert fc == "2.3.1", fc
-assert pg == "2.9.9", pg
-print("pins ok", fc, pg)'
+  "import flask_caching, psycopg2, importlib.metadata as m
+fc = m.version('Flask-Caching')
+pg = m.version('psycopg2-binary')
+assert fc == '${FLASK_CACHING_VERSION}', fc
+assert pg == '${PSYCOPG2_BINARY_VERSION}', pg
+print('pins ok', fc, pg)"
 
 BUILD_SECRET="$(openssl rand -hex 32)"
 docker run --rm \
