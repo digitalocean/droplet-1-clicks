@@ -38,5 +38,5 @@ if docker-compose up -d nginx; then
     echo "   - http://$(hostname -I | awk '{print$1}')/"
 else
     echo "❌ Failed to start nginx proxy service"
-    echo "Rails application is still available at port 3000"
+    echo "Rails web is only reachable via Nginx on port 80/443 (not published on :3000)."
 fi

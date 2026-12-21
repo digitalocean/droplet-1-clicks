@@ -4,7 +4,7 @@
     "image_name": "buzz-24-04-snapshot-{{timestamp}}",
     "apt_packages": "procps file apt-transport-https ca-certificates curl software-properties-common git jq unzip openssl ufw gnupg fail2ban python3",
     "application_name": "Buzz",
-    "application_version": "0.2.0"
+    "application_version": "0.3.0"
   },
   "sensitive-variables": ["do_api_token"],
   "builders": [
@@ -72,7 +72,7 @@
       ],
       "scripts": [
         "buzz-24-04/scripts/010-buzz.sh",
-        "common/scripts/014-ufw-http.sh",
+        "buzz-24-04/scripts/014-ufw-buzz.sh",
         "common/scripts/018-force-ssh-logout.sh",
         "common/scripts/020-application-tag.sh",
         "common/scripts/900-cleanup.sh"

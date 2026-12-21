@@ -13,16 +13,3 @@ server {
         return 302 https://$host:8443$request_uri;
     }
 }
-
-server {
-    listen 9001;
-    server_name _;
-
-    location ~ /.well-known {
-        allow all;
-    }
-
-    location / {
-        return 302 https://$host:9000$request_uri;
-    }
-}

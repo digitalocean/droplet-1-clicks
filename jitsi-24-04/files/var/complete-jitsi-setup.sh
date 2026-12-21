@@ -30,6 +30,18 @@ case "$JITSI_HOSTNAME" in
         ;;
 esac
 
+# Same lock as 000-jitsi-rotate-secrets.sh: first-boot rotation must not interleave
+# with the renames and re-registration below.
+install -d -m 0755 /var/lib/digitalocean
+exec 9>/var/lib/digitalocean/jitsi-secrets-rotate.lock
+if ! flock -n 9; then
+    echo "Waiting for first-boot Jitsi secret rotation to finish..."
+    if ! flock -w 600 9; then
+        echo "ERROR: first-boot secret rotation is still running; try again in a few minutes." >&2
+        exit 1
+    fi
+fi
+
 move_if_exists() {
     local old="$1" new="$2"
     if [ -e "$old" ] || [ -L "$old" ]; then
@@ -462,9 +474,23 @@ for f in /etc/prosody/conf.avail/*.cfg.lua; do
 	sed -i "s/authentication = \".*\"/authentication=\"internal_hashed\"/g" $f;
 done
 
+# MP-9244: rotate TURN/XMPP secrets and register focus/jvb under auth.<domain>.
+# Migration alone would leave shared build credentials usable on the new vhost.
+if [ ! -x /var/lib/digitalocean/jitsi-rotate-instance-secrets.sh ]; then
+    echo "ERROR: missing /var/lib/digitalocean/jitsi-rotate-instance-secrets.sh" >&2
+    exit 1
+fi
+# Skip nginx self-signed regen after Let's Encrypt; still rotate Prosody/TURN/XMPP.
+# Prosody certs are regenerated inside the helper.
+/var/lib/digitalocean/jitsi-rotate-instance-secrets.sh \
+    --old-host "$BUILD_HOSTNAME" \
+    --skip-nginx-certs \
+    "$JITSI_HOSTNAME"
+
 systemctl restart prosody
 systemctl restart jicofo
 systemctl restart jitsi-videobridge2
+systemctl restart coturn >/dev/null 2>&1 || true
 restart_nginx_safe
 
 if ! curl -kfsS -H "Host: ${JITSI_HOSTNAME}" "https://127.0.0.1/" >/dev/null 2>&1; then

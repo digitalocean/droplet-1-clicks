@@ -2,7 +2,7 @@
   "variables": {
     "do_api_token": "{{env `DIGITALOCEAN_API_TOKEN`}}",
     "image_name": "hashicorp-vault-24-04-snapshot-{{timestamp}}",
-    "apt_packages": "apt-transport-https gnupg2 nginx wget curl unzip git python3-certbot-nginx python3-pip",
+    "apt_packages": "apt-transport-https gnupg2 nginx wget curl unzip git openssl python3-certbot-nginx python3-pip",
     "application_name": "HashiCorp Vault",
     "application_version": "latest"
   },
@@ -21,6 +21,7 @@
   "provisioners": [
     {
       "type": "shell",
+      "expect_disconnect": true,
       "inline": [
         "cloud-init status --wait"
       ]
@@ -42,6 +43,7 @@
     },
     {
       "type": "shell",
+      "inline_shebang": "/bin/bash -e",
       "environment_vars": [
         "DEBIAN_FRONTEND=noninteractive",
         "LC_ALL=C",
@@ -49,9 +51,10 @@
         "LC_CTYPE=en_US.UTF-8"
       ],
       "inline": [
-        "apt -qqy update",
-        "apt -qqy -o Dpkg::Options::='--force-confdef' -o Dpkg::Options::='--force-confold' full-upgrade",
-        "apt -qqy -o Dpkg::Options::='--force-confdef' -o Dpkg::Options::='--force-confold' install {{user `apt_packages`}}",
+        "set -euo pipefail",
+        "apt_retry() { local n=1; while [ \"$n\" -le 5 ]; do apt-get -qqy update && apt-get -qqy -o Dpkg::Options::='--force-confdef' -o Dpkg::Options::='--force-confold' \"$@\" && return 0; echo \"apt-get $* failed (attempt $n/5); refreshing indexes...\" >&2; sleep $((n * 10)); n=$((n + 1)); done; return 1; }",
+        "apt_retry full-upgrade",
+        "apt_retry install {{user `apt_packages`}}",
         "apt-get -qqy clean"
       ]
     },
@@ -67,6 +70,7 @@
       ],
       "scripts": [
         "hashicorp-vault-24-04/scripts/012-vault.sh",
+        "hashicorp-vault-24-04/scripts/99-vault-regression.sh",
         "common/scripts/018-force-ssh-logout.sh",
         "common/scripts/900-cleanup.sh"
       ]

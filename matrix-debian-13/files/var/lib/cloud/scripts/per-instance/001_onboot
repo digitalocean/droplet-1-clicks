@@ -20,11 +20,26 @@ sed "s/POSTGRES_PASSWORD/$synapse_postgres_pass/g" -i /etc/matrix-synapse/homese
 sed "s/REGISTRATION_SHARED_SECRET/$registration_shared_secret/g" -i /etc/matrix-synapse/homeserver.yaml
 sed "s/MACAROON_SECRET_KEY/$macaroon_secret_key/g" -i /etc/matrix-synapse/homeserver.yaml
 
-# 
-
-# remove ssh lockout
+# remove ssh lockout before any hard failure (MP-9245 key gen may exit)
 sed -e '/Match User root/d' \
     -e '/.*ForceCommand.*droplet.*/d' \
     -i /etc/ssh/sshd_config
 
 systemctl restart ssh
+
+# Per-droplet federation signing key (MP-9245); must exist before finish-setup starts Synapse.
+SIGNING_KEY=/etc/matrix-synapse/homeserver.signing.key
+GENERATE_SIGNING_KEY=/opt/venvs/matrix-synapse/bin/generate_signing_key
+if [ ! -f "$SIGNING_KEY" ]; then
+  if [ ! -x "$GENERATE_SIGNING_KEY" ]; then
+    echo "ERROR: $GENERATE_SIGNING_KEY missing; cannot create federation signing key" >&2
+    exit 1
+  fi
+  if ! "$GENERATE_SIGNING_KEY" -o "$SIGNING_KEY"; then
+    rm -f "$SIGNING_KEY"
+    echo "ERROR: failed to generate $SIGNING_KEY" >&2
+    exit 1
+  fi
+  chown matrix-synapse: "$SIGNING_KEY"
+  chmod 600 "$SIGNING_KEY"
+fi

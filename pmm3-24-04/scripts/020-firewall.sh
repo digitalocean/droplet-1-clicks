@@ -1,13 +1,25 @@
 #!/bin/bash
 set -e
 
-# Configure firewall for PMM3
+# DOCKER-USER so published ports honor UFW route rules (MP-9247)
+if [ -x /var/lib/digitalocean/install-ufw-docker-user.sh ]; then
+  /var/lib/digitalocean/install-ufw-docker-user.sh
+elif [ -f /var/lib/digitalocean/install-ufw-docker-user.sh ]; then
+  sh /var/lib/digitalocean/install-ufw-docker-user.sh
+else
+  echo "ERROR: missing /var/lib/digitalocean/install-ufw-docker-user.sh" >&2
+  exit 1
+fi
+
+# Intended public ports only: get-pmm.sh publishes 443:8443 (host:container).
+# Do not open 80 — PMM does not publish HTTP.
 echo "Configuring firewall for PMM3..."
 ufw default deny incoming
 ufw default allow outgoing
-ufw allow 22/tcp   # SSH
-ufw allow 80/tcp   # PMM3 Web Interface (HTTP)
-ufw allow 443/tcp  # PMM3 Web Interface (HTTPS)
+ufw allow 443/tcp comment 'PMM3 Web Interface (HTTPS)'
+ufw limit ssh/tcp
+# Route allow: DOCKER-USER matches the *container* port after DNAT
+ufw route allow proto tcp from any to any port 8443 comment 'PMM3 (Docker, host :443)'
 ufw --force enable
 
 # Install and configure fail2ban
@@ -26,4 +38,4 @@ EOF
 systemctl enable fail2ban
 systemctl restart fail2ban
 
-echo "Firewall configuration completed." 
+echo "Firewall configuration completed."

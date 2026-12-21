@@ -8,6 +8,12 @@ cat <<EOF
 
 Welcome to your Plausible Analytics Droplet!
 
+To keep this Droplet secure, the UFW firewall is enabled.
+All ports are BLOCKED except 22 (SSH), 80 (HTTP), and 443 (HTTPS).
+Docker-published ports are filtered via DOCKER-USER; extra -p / compose
+publishes need ufw route allow on the *container* port (or bind
+127.0.0.1:<host>:<container> / use a Cloud Firewall).
+
 Documentation: https://plausible.io/docs/self-hosting
 Community:     https://github.com/plausible/community-edition
 
@@ -18,6 +24,8 @@ First-time setup
 
 Access (after setup)
   https://${myip}
+
+Plausible runs in Docker behind Caddy (TLS). Port 8000 is localhost-only.
 
 Service helpers
   /opt/status-plausible.sh

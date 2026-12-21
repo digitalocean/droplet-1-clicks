@@ -22,16 +22,16 @@ Ruby on Rails with Docker on Ubuntu 24.04 provides a modern, containerized devel
 ### Initial Setup
 
 1. **Create your Droplet** with the Ruby on Rails one-click application
-2. **Wait 2-3 minutes** for the automatic setup to complete
-3. **Visit your droplet's IP address** in a web browser
-4. **You'll see a loading page** while the application initializes
-5. **Once ready**, you'll be redirected to the Rails welcome page
+2. **Visit your droplet's IP address** in a web browser — you'll see a loading page while first boot builds containers and rotates secrets
+3. **Wait for setup to finish** — first boot builds the Rails Docker image on the Droplet and can take several minutes
+4. **Once ready**, you'll be redirected to the Rails welcome page
 
 ### Accessing Your Application
 
-- **Web Interface**: `http://your-droplet-ip/`
-- **Direct Rails Access**: `http://your-droplet-ip:3000/` (if needed)
+- **Web Interface**: `http://your-droplet-ip/` (Nginx on 80/443)
 - **SSH Access**: `ssh root@your-droplet-ip`
+
+Rails listens on port 3000 only inside the Docker network (reached by Nginx). It is not published on the public IP.
 
 ### Management Commands
 
@@ -80,7 +80,7 @@ docker-compose exec web bundle exec rails console
 ```
 ┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
 │     Nginx       │───▶│   Rails App     │───▶│   PostgreSQL    │
-│  (Port 80/443)  │    │   (Port 3000)   │    │   (Port 5432)   │
+│  (Port 80/443)  │    │ (internal 3000) │    │ (internal 5432) │
 │  Reverse Proxy  │    │  Puma Server    │    │    Database     │
 └─────────────────┘    └─────────────────┘    └─────────────────┘
 ```

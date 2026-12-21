@@ -4,7 +4,7 @@
     "image_name": "airflow-24-04-snapshot-{{timestamp}}",
     "apt_packages": "apt-transport-https ca-certificates curl jq nginx python3-certbot-nginx software-properties-common python3-pip python3-venv postgresql redis-server libpq-dev",
     "application_name": "Airflow",
-    "application_version": "3.1.8"
+    "application_version": "3.4.0"
   },
   "sensitive-variables": [
     "do_api_token"

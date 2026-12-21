@@ -22,7 +22,7 @@ To turn it on later (password prompt, nginx, Basic Auth, Let's Encrypt for this 
 
   /opt/goose/enable-web-console.sh
 
-ttyd still listens on 127.0.0.1:7681 for local use (e.g. SSH port forwarding).
+ttyd is stopped while the web console is disabled.
 
 USEFUL PATHS
 ============

@@ -1,0 +1,58 @@
+#!/bin/sh
+#
+# Configured as part of the DigitalOcean 1-Click Image build process
+
+cat <<'EOF'
+********************************************************************************
+
+Welcome to DigitalOcean's 1-Click Pi-hole VPN Droplet
+
+This image includes WireGuard, Pi-hole, and Unbound for a self-hosted
+ad-blocking VPN with recursive DNS.
+
+First boot installs Pi-hole and typically takes 5–15 minutes on a 1 GB Droplet.
+Watch progress with:  tail -f /var/log/pi-hole-vpn-onboot.log
+
+EOF
+
+if [ -f /var/lib/digitalocean/pi-hole-vpn-setup-status ]; then
+  echo "Setup status: $(cat /var/lib/digitalocean/pi-hole-vpn-setup-status)"
+  echo
+  case "$(cat /var/lib/digitalocean/pi-hole-vpn-setup-status 2>/dev/null)" in
+    FAILED*)
+      cat <<'EOF'
+Setup did not finish. Repair without regenerating VPN keys:
+  /opt/retry-pi-hole-vpn-setup.sh
+
+EOF
+      ;;
+  esac
+fi
+
+if [ -f /var/lib/digitalocean/wireguard-motd.txt ]; then
+  cat /var/lib/digitalocean/wireguard-motd.txt
+else
+  cat <<'EOF'
+WireGuard QR codes are not ready yet (setup still running).
+  tail -f /var/log/pi-hole-vpn-onboot.log
+
+If setup failed earlier:
+  /opt/retry-pi-hole-vpn-setup.sh
+
+EOF
+fi
+
+cat <<'EOF'
+
+Management:
+  /opt/status-pi-hole-vpn.sh
+  /opt/restart-pi-hole-vpn.sh
+  /opt/update-pi-hole-vpn.sh
+  /opt/regen-vpn-keys.sh [NUM_CLIENTS]
+  /opt/retry-pi-hole-vpn-setup.sh
+
+Docs on the droplet:
+  cat /root/README
+
+********************************************************************************
+EOF

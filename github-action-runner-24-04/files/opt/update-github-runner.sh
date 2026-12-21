@@ -2,7 +2,7 @@
 # Update the GitHub Actions runner in place.
 # Usage: /opt/update-github-runner.sh [VERSION]
 #   With no args, downloads the latest release from actions/runner.
-#   With VERSION (e.g. 2.336.0), installs that exact release.
+#   With VERSION (e.g. 2.339.0), installs that exact release.
 
 set -euo pipefail
 

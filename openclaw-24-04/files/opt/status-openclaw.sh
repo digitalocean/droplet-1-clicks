@@ -26,6 +26,7 @@ echo "  If UI/CLI breaks after update (e.g. schema version / sessions unavailabl
 echo "  stop the gateway first, then repair with external service policy"
 echo "  (1-Click openclaw.service is not CLI-managed):"
 echo "    sudo systemctl stop openclaw"
+echo "    cd /home/openclaw   # required: openclaw cannot use root's /root cwd"
 echo "    sudo -u openclaw -H env HOME=/home/openclaw OPENCLAW_SERVICE_REPAIR_POLICY=external \\"
 echo "      openclaw doctor --fix --yes --non-interactive"
 echo "    sudo systemctl start openclaw"

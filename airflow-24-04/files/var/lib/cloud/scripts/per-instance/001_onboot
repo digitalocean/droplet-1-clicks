@@ -63,15 +63,19 @@ chown airflow:airflow /var/lib/digitalocean/scheduler.sh
 chmod +x /var/lib/digitalocean/scheduler.sh
 chown airflow:airflow /var/lib/digitalocean/webserver.sh
 chmod +x /var/lib/digitalocean/webserver.sh
+chown airflow:airflow /var/lib/digitalocean/dag-processor.sh
+chmod +x /var/lib/digitalocean/dag-processor.sh
 chown airflow:airflow /var/lib/digitalocean/celery-worker.sh
 chmod +x /var/lib/digitalocean/celery-worker.sh
 
 
 systemctl enable airflow-scheduler
 systemctl enable airflow-webserver
+systemctl enable airflow-dag-processor
 
 systemctl start airflow-scheduler
 systemctl start airflow-webserver
+systemctl start airflow-dag-processor
 
 # Start Celery worker if CeleryExecutor was configured (managed Postgres + Redis)
 if [ "$CELERY_EXECUTOR_ENABLED" = true ]; then
@@ -80,10 +84,11 @@ if [ "$CELERY_EXECUTOR_ENABLED" = true ]; then
 fi
 
 # Force DAG reserialization to populate database immediately
+# Log under AIRFLOW_HOME — airflow user cannot write /var/log/
 sudo -u airflow AIRFLOW_HOME=/home/airflow/airflow bash -c "
 cd /home/airflow/airflow-project &&
 source airflow-env/bin/activate &&
-airflow dags reserialize > /var/log/airflow_dag_reserialize.log 2>&1"
+airflow dags reserialize > /home/airflow/airflow/airflow_dag_reserialize.log 2>&1"
 
 # Remove the ssh force logout command
 sed -e '/Match User root/d' \

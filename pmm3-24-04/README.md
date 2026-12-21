@@ -11,7 +11,7 @@ Once the PMM3 image is approved and available in the Marketplace, users can depl
 1. Selecting "Percona Monitoring and Management 3" from the DigitalOcean Marketplace.
 2. Creating a Droplet based on the image (minimum 2GB RAM recommended).
 3. SSH'ing into the Droplet, where they'll see the welcome screen with access information.
-4. Accessing the PMM3 web interface at `https://YOUR_DROPLET_IP:443` (HTTPS uses HTTP/1.1 only until PMM ships a fixed nginx; HTTP/2 is disabled for [CVE-2026-123007](https://nginx.org/en/security_advisories.html))
+4. Accessing the PMM3 web interface at `https://YOUR_DROPLET_IP:443`
 5. Logging in with default credentials (admin/admin) and changing the password immediately.
 6. Adding their databases for monitoring.
 
@@ -28,6 +28,20 @@ This script will:
 - Guide you through adding them to PMM3 monitoring
 - Configure optimal monitoring settings including Query Analytics
 - Set up proper authentication and security settings
+
+## Firewall (MP-9247)
+
+UFW is configured for the intended public surface only:
+
+- **22** (SSH) — rate-limited
+- **443** (HTTPS / PMM Web UI)
+
+`get-pmm.sh` publishes `443:8443`. DOCKER-USER defers to UFW, so the matching
+`ufw route allow` targets container port **8443** (not host 443). Port **80**
+is not opened — PMM does not publish HTTP.
+
+Extra customer `-p` / compose publishes need a route allow on the container
+port (or bind `127.0.0.1:<host>:<container>`).
 
 ## Troubleshooting
 

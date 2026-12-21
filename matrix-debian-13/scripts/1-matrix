@@ -13,3 +13,8 @@ printf 'Installed matrix-synapse-py3 %s (Marketplace version: %s)\n' \
 
 # we enable it in finish-setup
 systemctl disable matrix-synapse
+
+# Do not bake the federation signing key into the image (MP-9245).
+# A unique key is generated per droplet in 001_onboot.
+systemctl stop matrix-synapse 2>/dev/null || true
+rm -f /etc/matrix-synapse/homeserver.signing.key
