@@ -35,7 +35,7 @@ The codex-universal image is large and includes many language toolchains. Use th
 - **Docker & Docker Compose** — Container runtime
 - **Codex Universal** — `ghcr.io/openai/codex-universal:latest`
 - **systemd service** — `codex-universal.service` keeps the dev container running
-- **UFW Firewall** — SSH only (rate-limited)
+- **UFW Firewall** — SSH only (rate-limited); Docker publishes filtered via DOCKER-USER
 
 ## Getting Started
 
@@ -147,7 +147,7 @@ The image defaults to `ghcr.io/openai/codex-universal:latest`. To use a differen
 - `CODEX_ENV_*` droplet environment variables are validated against upstream supported versions on first boot
 - Store secrets and API keys outside the image; configure them at runtime
 - The dev container runs as root — suitable for development, not for production
-- **Docker/UFW caveat:** If you add `ports:` to `docker-compose.yml`, Docker may expose those ports regardless of UFW. Keep the default compose file unchanged unless you understand the exposure.
+- Docker-published ports (`-p` / compose `ports:`) are filtered via DOCKER-USER. Extra public publishes need `ufw route allow proto tcp from any to any port <container-port>` (or bind `127.0.0.1:...`). Docker API ports 2375/2376 are not opened.
 - Run `/opt/codex-universal/test-codex-universal.sh` to verify runtime and security checks
 
 ## Resources

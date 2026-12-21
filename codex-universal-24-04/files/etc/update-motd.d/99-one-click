@@ -11,6 +11,14 @@ This droplet runs OpenAI's codex-universal Docker image — a multi-language
 development environment with Python, Node.js, Rust, Go, Ruby, PHP, Java,
 Swift, and more. Use it to mirror the Codex cloud dev environment locally.
 
+To keep this Droplet secure, the UFW firewall is enabled.
+All ports are BLOCKED except 22 (SSH). The default compose file publishes
+no host ports. Docker-published ports (-p / compose ports:) are filtered by
+UFW via DOCKER-USER. Extra publishes need an explicit allow, e.g.:
+  ufw route allow proto tcp from any to any port <container-port>
+Or bind to localhost only:
+  docker run -p 127.0.0.1:6379:6379 ...
+
 GETTING STARTED:
 
   1. Enter the development environment:
