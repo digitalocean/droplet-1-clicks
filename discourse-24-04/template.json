@@ -5,7 +5,7 @@
     "image_name": "discourse-24-04-snapshot-{{timestamp}}",
     "apt_packages": "apt-transport-https ca-certificates curl git jq linux-image-extra-virtual software-properties-common",
     "application_name": "Discourse",
-    "application_version": "latest"
+    "application_version": "2026.12.0-latest"
   },
   "sensitive-variables": ["do_api_token"],
   "builders": [
@@ -47,16 +47,6 @@
       "destination": "/var/"
     },
     {
-      "type": "file",
-      "source": "discourse-24-04/listing.md",
-      "destination": "/var/lib/digitalocean/listing.md"
-    },
-    {
-      "type": "file",
-      "source": "discourse-24-04/scripts/020-ufw.sh",
-      "destination": "/opt/digitalocean_discourse/020-ufw.sh"
-    },
-    {
       "type": "shell",
       "environment_vars": [
         "DEBIAN_FRONTEND=noninteractive",
@@ -85,8 +75,8 @@
         "common/scripts/010-docker.sh",
         "discourse-24-04/scripts/010-discourse.sh",
         "discourse-24-04/scripts/011-discourse-nginx2root.sh",
-        "discourse-24-04/scripts/020-ufw.sh",
         "discourse-24-04/scripts/99-discourse-regression.sh",
+        "discourse-24-04/scripts/020-ufw.sh",
         "common/scripts/018-force-ssh-logout.sh",
         "common/scripts/020-application-tag.sh",
         "common/scripts/900-cleanup.sh"

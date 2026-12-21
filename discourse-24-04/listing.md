@@ -22,8 +22,8 @@ DigitalOcean blocks outbound port 25 by default — use a transactional provider
 
 | Package | Version | License |
 |---------|---------|---------|
-| Discourse | latest | GPL 2 |
-| Docker CE | latest | Apache 2 |
+| Discourse | 2026.12.0-latest | GPL 2 |
+| Docker CE | 29.10.2 | Apache 2 |
 | NGINX (in container) | latest | Custom |
 
 ## Getting started after deploying Discourse
