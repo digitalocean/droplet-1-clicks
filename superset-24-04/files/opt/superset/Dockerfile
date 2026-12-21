@@ -1,19 +1,27 @@
-# Apache Superset 6.1.0 lean image, digest-pinned.
-# Tag 6.1.0 multi-arch manifest list:
-#   sha256:16b50bbef6648912a79e3293d418fefa743ce555d36c5af6b85d859119ed7f88
-# linux/amd64 manifest used below (DigitalOcean Droplets are x86_64):
-#   sha256:8b0426ef41beba328549e45371ea181f1c6761a871f167565cdab33c76057fe1
-FROM apache/superset@sha256:8b0426ef41beba328549e45371ea181f1c6761a871f167565cdab33c76057fe1
+# Lean Superset image. Packer (010-superset.sh) and /opt/update-superset.sh
+# pass resolved --build-arg values for the target application_version.
+# Building without those args fails (empty digest) — intentional.
+#
+#   docker build --platform linux/amd64 \
+#     --build-arg SUPERSET_DIGEST=sha256:… \
+#     --build-arg FLASK_CACHING_VERSION=… \
+#     --build-arg PSYCOPG2_BINARY_VERSION=… \
+#     -t superset-local:<version> /opt/superset
+
+ARG SUPERSET_DIGEST
+FROM apache/superset@${SUPERSET_DIGEST}
+
+ARG FLASK_CACHING_VERSION
+ARG PSYCOPG2_BINARY_VERSION
 
 USER root
 
-# Superset 6.1.0 pins Flask-Caching in requirements/base.txt and psycopg2-binary
-# in the postgres extra. The published lean image does not include a database
-# driver. Install these exact wheels and do not resolve newer dependencies.
+# Lean official images omit a Postgres driver. Install exact wheels from the
+# matching Superset tag and do not resolve newer dependencies.
 RUN . /app/.venv/bin/activate && \
     uv pip install --no-cache --no-deps \
-      "Flask-Caching==2.3.1" \
-      "psycopg2-binary==2.9.9"
+      "Flask-Caching==${FLASK_CACHING_VERSION}" \
+      "psycopg2-binary==${PSYCOPG2_BINARY_VERSION}"
 
 USER superset
 
