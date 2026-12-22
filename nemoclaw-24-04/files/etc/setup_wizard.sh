@@ -21,7 +21,7 @@ fi
 # a managed GHCR image and is injected in-place after onboard.
 # shellcheck disable=SC1091
 [ -f /etc/profile.d/nemoclaw-sandbox-node.sh ] && . /etc/profile.d/nemoclaw-sandbox-node.sh
-export NODE_CVE_MIN="${NODE_CVE_MIN:-24.22.1}"
+export NODE_CVE_MIN="${NODE_CVE_MIN:-24.24.0}"
 
 if [ -x /opt/patch-nemoclaw-sandbox-node.sh ]; then
   /opt/patch-nemoclaw-sandbox-node.sh patch "${HOME}/.nemoclaw/source"
@@ -98,7 +98,26 @@ if [ -x /opt/patch-nemoclaw-sandbox-node.sh ]; then
   /opt/patch-nemoclaw-sandbox-node.sh remediate-sandbox
 fi
 
+# Drop the first-login wizard hook from .bashrc, but keep nvm on PATH (MP-9353).
 cp /etc/skel/.bashrc /root
+{
+  echo 'export NVM_DIR="$HOME/.nvm"'
+  echo '[ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"'
+} >> /root/.bashrc
+
+# Stable node/npm for non-interactive shells that skip .bashrc.
+if [ -s /root/.nvm/nvm.sh ]; then
+  # shellcheck disable=SC1091
+  . /root/.nvm/nvm.sh
+  NODE_BIN="$(command -v node || true)"
+  NPM_BIN="$(command -v npm || true)"
+  if [ -n "$NODE_BIN" ] && [ -x "$NODE_BIN" ]; then
+    ln -sfn "$NODE_BIN" /usr/local/bin/node
+  fi
+  if [ -n "$NPM_BIN" ] && [ -x "$NPM_BIN" ]; then
+    ln -sfn "$NPM_BIN" /usr/local/bin/npm
+  fi
+fi
 
 echo "You may now connect to your NemoClaw instance using 'nemoclaw <your sandbox> connect' and then connect to OpenClaw using 'openclaw tui'"
 echo "UFW: SSH + OpenShell bridge→host :8080/:11435/:4000 (private). Public Docker -p filtered via DOCKER-USER."

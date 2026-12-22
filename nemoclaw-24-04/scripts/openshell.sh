@@ -27,9 +27,9 @@ sudo apt install docker-ce docker-ce-cli containerd.io -y
 # CVE-2026-111497 (Brotli RCE; trackers VULN-5695 / VULN-5716): require maj 24
 # at or above NODE_CVE_MIN. Raise NODE_CVE_MIN for future Node CVEs; never
 # remove the fail-closed check. Do not switch back to "nvm install node".
-# (Also fixed upstream in 22.23.4 / 26.12.1; this image stays on 24.x.)
+# (Also fixed upstream in 22.24.0 / 26.12.1; this image stays on 24.x.)
 # OpenClaw / auto-update need >=24.16; NemoClaw itself only needs >=22.19.
-export NODE_CVE_MIN=24.22.1
+export NODE_CVE_MIN=24.24.0
 
 curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.4/install.sh | bash
 
