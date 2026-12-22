@@ -63,13 +63,16 @@ cp /opt/codex-universal/codex-universal.env /opt/codex-universal/.env
 chmod 600 /opt/codex-universal/.env
 
 CODEX_UPSTREAM_DIGEST="sha256:905e512f36460e1be4cfedb30928a8a28299edb0fcd5de7998ceaa72d27fe304"
-CODEX_LOCAL_IMAGE="codex-universal-do:cve-2026-11-24"
+CODEX_LOCAL_IMAGE="codex-universal-do:cve-2026-12-21"
 
+chmod +x /opt/codex-universal/patch-base-apt.sh
 chmod +x /opt/codex-universal/patch-php-cve.sh
 chmod +x /opt/codex-universal/patch-node-cve.sh
 chmod +x /opt/codex-universal/patch-java-cve.sh
+chmod +x /opt/codex-universal/patch-erlang-cve.sh
+chmod +x /opt/codex-universal/patch-ruby-cve.sh
 
-echo "Building CVE-patched codex-universal image from pinned upstream digest (PHP rebuild ~60–90 min; Node/Bun/Java mise upgrades after)..."
+echo "Building CVE-patched codex-universal image from pinned upstream digest (apt + PHP rebuild ~60–90 min; Node/Bun/Java/Erlang/Ruby after)..."
 docker pull "ghcr.io/openai/codex-universal@${CODEX_UPSTREAM_DIGEST}"
 docker build -t "${CODEX_LOCAL_IMAGE}" \
     -f /opt/codex-universal/Dockerfile.cve-patched \
@@ -119,7 +122,7 @@ echo "Default: ${default_ver}"
 '
 
 RUBY_MIN_VERSION="3.4.13"
-echo "Verifying Ruby ${RUBY_MIN_VERSION}+ in container (CVE-2026-132825)..."
+echo "Verifying Ruby ${RUBY_MIN_VERSION}+ baked into container (CVE-2026-132825)..."
 docker exec codex-universal bash -lc '
 set -euo pipefail
 MIN="3.4.13"
@@ -132,7 +135,45 @@ if ! version_ge "${actual}" "${MIN}"; then
     echo "ERROR: Ruby ${actual} is below minimum ${MIN} (CVE-2026-132825)" >&2
     exit 1
 fi
-echo "Ruby ${actual} meets minimum ${MIN} (mise install ok)"
+echo "Ruby ${actual} meets minimum ${MIN} (baked in image)"
+'
+
+ERLANG_MIN_VERSION="27.3.4.21"
+echo "Verifying Erlang/OTP ${ERLANG_MIN_VERSION}+ in container (Dec 9 2026 CVE batch)..."
+docker exec codex-universal bash -lc '
+set -euo pipefail
+MIN="27.3.4.21"
+version_ge() {
+    lower=$(printf "%s\n%s\n" "$1" "$2" | sort -V | sed -n "1p")
+    [ "$lower" = "$2" ]
+}
+actual="$(mise current erlang 2>/dev/null || true)"
+if [ -z "${actual}" ]; then
+    # Highest installed (sort -V), not jq .[0] — install list order is undefined.
+    actual="$(mise ls --installed --json erlang | jq -r ".[].version // empty" | sort -V | tail -1)"
+fi
+if [ -z "${actual}" ] || ! version_ge "${actual}" "${MIN}"; then
+    echo "ERROR: Erlang ${actual:-none} is below minimum ${MIN}" >&2
+    exit 1
+fi
+echo "Erlang ${actual} meets minimum ${MIN}"
+'
+
+echo "Verifying container apt floors (USN-8956-1 / USN-8954-1 / USN-8996-1)..."
+docker exec codex-universal bash -lc '
+set -euo pipefail
+assert_pkg_ge() {
+  local pkg="$1" min="$2" actual
+  actual="$(dpkg-query -W -f='\''${Version}'\'' "${pkg}")"
+  if ! dpkg --compare-versions "${actual}" ge "${min}"; then
+    echo "ERROR: ${pkg} ${actual} is below minimum ${min}" >&2
+    exit 1
+  fi
+  echo "  OK: ${pkg} ${actual} (>= ${min})"
+}
+assert_pkg_ge libbrotli1 "1.1.0-2ubuntu0.1"
+assert_pkg_ge zlib1g "1:1.3.dfsg-3.1ubuntu2.3"
+assert_pkg_ge apt "2.8.4ubuntu0.1"
 '
 
 echo "Cleaning package manager caches from container writable layer..."

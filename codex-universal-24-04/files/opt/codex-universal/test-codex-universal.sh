@@ -157,18 +157,28 @@ check_version "PHP (${CODEX_ENV_PHP_VERSION:-default})" "php --version | head -1
 
 php_min_for_major() {
     case "$1" in
-        8.2) echo "8.2.36" ;;
-        8.3) echo "8.3.37" ;;
-        8.4) echo "8.4.28" ;;
-        8.5) echo "8.5.13" ;;
+        8.2) echo "8.2.37" ;;
+        8.3) echo "8.3.38" ;;
+        8.4) echo "8.4.29" ;;
+        8.5) echo "8.5.14" ;;
         *) echo "" ;;
     esac
 }
 
 node_min_for_major() {
     case "$1" in
-        22) echo "22.23.4" ;;
-        24) echo "24.22.1" ;;
+        22) echo "22.24.0" ;;
+        24) echo "24.24.0" ;;
+        *) echo "" ;;
+    esac
+}
+
+java_min_for_major() {
+    case "$1" in
+        25) echo "25.0.5.1" ;;
+        21) echo "21.0.13.1" ;;
+        17) echo "17.0.21.1" ;;
+        11) echo "11.0.33.1" ;;
         *) echo "" ;;
     esac
 }
@@ -193,7 +203,7 @@ php_major="${CODEX_ENV_PHP_VERSION:-8.4}"
 php_min="$(php_min_for_major "${php_major}")"
 php_actual="$(php -r "echo PHP_VERSION;")"
 if [ -n "${php_min}" ] && version_ge "${php_actual}" "${php_min}"; then
-    echo "  OK: PHP ${php_actual} meets minimum ${php_min} (2026-11-19 PHP security releases; CVE-2026-115560 et al.)"
+    echo "  OK: PHP ${php_actual} meets minimum ${php_min} (2026-12-17 PHP security releases; CVE-2026-128988 et al.)"
 else
     echo "  FAIL: PHP ${php_actual} is below minimum ${php_min} for CODEX_ENV_PHP_VERSION=${php_major}"
     exit 1
@@ -205,7 +215,7 @@ for major in 8.2 8.3 8.4 8.5; do
   if [ -x "${snap_php}" ]; then
     shipped_actual="$("${snap_php}" -r "echo PHP_VERSION;")"
     if version_ge "${shipped_actual}" "${min}"; then
-      echo "  OK: shipped PHP ${major} → ${shipped_actual} (>= ${min}, 2026-11-19 security releases)"
+      echo "  OK: shipped PHP ${major} → ${shipped_actual} (>= ${min}, 2026-12-17 security releases)"
     else
       echo "  FAIL: shipped PHP ${major} is ${shipped_actual} (need >= ${min})"
       exit 1
@@ -223,7 +233,7 @@ node_actual_major="${node_actual%%.*}"
 if [ -n "${node_min}" ] \
     && [ "${node_actual_major}" = "${node_major}" ] \
     && version_ge "${node_actual}" "${node_min}"; then
-    echo "  OK: Node.js ${node_actual} meets minimum ${node_min} (CVE-2026-111497)"
+    echo "  OK: Node.js ${node_actual} meets minimum ${node_min} (Dec 9 2026 + CVE-2026-111497)"
 else
     echo "  FAIL: Node.js ${node_actual} does not satisfy CODEX_ENV_NODE_VERSION=${node_major} (>= ${node_min:-unsupported})"
     exit 1
@@ -240,7 +250,7 @@ for major in 22 24; do
     actual="$(node -v | sed 's/^v//')"
     actual_major="${actual%%.*}"
     if [ "${actual_major}" = "${major}" ] && version_ge "${actual}" "${min}"; then
-        echo "  OK: shipped Node ${major} → ${actual} (>= ${min}, CVE-2026-111497)"
+        echo "  OK: shipped Node ${major} → ${actual} (>= ${min}, Dec 9 2026 security releases)"
     else
         echo "  FAIL: shipped Node ${major} is ${actual} (need >= ${min})"
         exit 1
@@ -250,6 +260,57 @@ nvm use "${node_major}" >/dev/null
 set -u
 
 check_version "Java (${CODEX_ENV_JAVA_VERSION:-default})" "java -version 2>&1 | head -1"
+
+java_major="${CODEX_ENV_JAVA_VERSION:-21}"
+java_min="$(java_min_for_major "${java_major}")"
+java_line="$(java -version 2>&1 | head -1)"
+java_actual="$(echo "${java_line}" | sed -n "s/.*version \"\\([^\"]*\\)\".*/\\1/p")"
+if [ -n "${java_min}" ] && [ -n "${java_actual}" ] && version_ge "${java_actual}" "${java_min}"; then
+    echo "  OK: Java ${java_actual} meets Temurin minimum ${java_min} (CVE-2026-114938)"
+else
+    echo "  FAIL: Java ${java_actual:-unknown} does not satisfy CODEX_ENV_JAVA_VERSION=${java_major} (>= ${java_min:-unsupported}): ${java_line}"
+    exit 1
+fi
+
+# Confirm shipped Temurin majors remain present.
+for major in 25 21 17 11; do
+    min="$(java_min_for_major "${major}")"
+    line="$(mise exec "java@${major}" -- java -version 2>&1 | head -1)"
+    actual="$(echo "${line}" | sed -n "s/.*version \"\\([^\"]*\\)\".*/\\1/p")"
+    if [ -n "${actual}" ] && version_ge "${actual}" "${min}"; then
+        echo "  OK: shipped Java ${major} → ${actual} (>= ${min}, Temurin / CVE-2026-114938)"
+    else
+        echo "  FAIL: shipped Java ${major} is ${actual:-missing} (need >= ${min}): ${line}"
+        exit 1
+    fi
+done
+
+erlang_min="27.3.4.21"
+erlang_actual="$(mise current erlang 2>/dev/null || true)"
+if [ -z "${erlang_actual}" ]; then
+    # Highest installed (sort -V), not jq .[0] — install list order is undefined.
+    erlang_actual="$(mise ls --installed --json erlang | jq -r ".[].version // empty" | sort -V | tail -1)"
+fi
+if [ -n "${erlang_actual}" ] && version_ge "${erlang_actual}" "${erlang_min}"; then
+    echo "  OK: Erlang ${erlang_actual} meets minimum ${erlang_min} (Dec 9 2026 OTP security patch)"
+else
+    echo "  FAIL: Erlang ${erlang_actual:-missing} is below minimum ${erlang_min}"
+    exit 1
+fi
+
+assert_pkg_ge() {
+  local pkg="$1" min="$2" actual
+  actual="$(dpkg-query -W -f='\''${Version}'\'' "${pkg}" 2>/dev/null || true)"
+  if [ -z "${actual}" ] || ! dpkg --compare-versions "${actual}" ge "${min}"; then
+    echo "  FAIL: ${pkg} ${actual:-missing} is below minimum ${min}"
+    exit 1
+  fi
+  echo "  OK: ${pkg} ${actual} (>= ${min})"
+}
+assert_pkg_ge libbrotli1 "1.1.0-2ubuntu0.1"
+assert_pkg_ge zlib1g "1:1.3.dfsg-3.1ubuntu2.3"
+assert_pkg_ge apt "2.8.4ubuntu0.1"
+
 check_version "Swift (${CODEX_ENV_SWIFT_VERSION:-default})" "swift --version | head -1"
 check_version "Bun (bundled)" "bun --version"
 
