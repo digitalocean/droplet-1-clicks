@@ -1,7 +1,8 @@
 #!/bin/bash
-# Reinstall nvm Node runtimes (and Bun) with CVE-2026-111497 fixes.
-# Upstream codex-universal still ships pre-2026-10-21 Node/Bun builds; Node.js
-# patched 22.x / 24.x only (18 / 20 are EOL with no fix).
+# Reinstall nvm Node runtimes (and Bun) with marketplace CVE floors.
+# Includes CVE-2026-111497 and the 2026-12-09 High batch (CVE-2026-143941 et al.).
+# Upstream still ships older Node/Bun builds; only patched 22.x / 24.x ship here
+# (18 / 20 are EOL with no fix).
 
 set -euo pipefail
 
@@ -12,7 +13,7 @@ set +u
 . "${NVM_DIR}/nvm.sh"
 set -u
 
-NODE_PATCH_VERSIONS=(22.23.4 24.22.1)
+NODE_PATCH_VERSIONS=(22.24.0 24.24.0)
 NODE_EOL_MAJORS=(18 20)
 BUN_PATCH_VERSION=1.4.4
 
@@ -108,7 +109,7 @@ for version in "${NODE_PATCH_VERSIONS[@]}"; do
         exit 1
     fi
     if ! version_ge "${actual}" "${version}"; then
-        echo "ERROR: Node.js ${actual} is below CVE-2026-111497 minimum ${version}" >&2
+        echo "ERROR: Node.js ${actual} is below CVE floor ${version}" >&2
         exit 1
     fi
     echo "  OK: Node ${major} → ${actual} (>= ${version})"
