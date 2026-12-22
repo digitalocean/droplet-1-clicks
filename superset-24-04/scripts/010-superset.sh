@@ -72,6 +72,14 @@ fi
 sed -i "s/^listen_addresses = .*/listen_addresses = '${BRIDGE_GATEWAY}'/" \
   "${PG_DIR}/conf.d/superset.conf"
 
+# MP-9352: listen_addresses is the docker0 gateway; PostgreSQL must start
+# after docker.service creates that interface on every reboot.
+DROPIN=/etc/systemd/system/postgresql@16-main.service.d/after-docker.conf
+if [[ ! -f "$DROPIN" ]]; then
+  echo "Missing ${DROPIN}" >&2
+  exit 1
+fi
+systemctl daemon-reload
 systemctl enable postgresql
 systemctl restart postgresql
 
@@ -92,8 +100,6 @@ host superset superset ${BRIDGE_CIDR} scram-sha-256
 EOF
 fi
 systemctl reload postgresql
-
-ufw allow in on docker0 to any port 5432 proto tcp comment 'PostgreSQL from Docker bridge'
 
 echo "Building ${IMAGE_REF} from the digest-pinned official image"
 docker build --platform linux/amd64 -t "$IMAGE_REF" /opt/superset
