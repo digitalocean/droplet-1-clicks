@@ -60,9 +60,11 @@ If the Droplet cannot reach Managed Postgres within ~5 minutes on first boot, DB
 
 ```bash
 /var/lib/digitalocean/setup-dbaas.sh
+cd /srv/supabase/supabase/docker
+docker compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.dbaas.yml up -d
 ```
 
-That script rewires Supabase to Managed Postgres and runs `docker compose … up -d` (including `docker-compose.override.yml`). Kong (`8000`/`8443`) and the pooler stay on `127.0.0.1` via that override (MP-9240). Bare `docker compose up -d` auto-loads it; when using `-f` yourself, always list `docker-compose.override.yml` too. Nginx on 80/443 remains the public entrypoint.
+Kong (`8000`/`8443`) and the pooler stay on `127.0.0.1` via `docker-compose.override.yml` (MP-9240). Bare `docker compose up -d` auto-loads it; when using `-f`, always list `docker-compose.override.yml` too. Nginx on 80/443 remains the public entrypoint.
 
 ### Connection limits
 
@@ -70,7 +72,7 @@ DigitalOcean Managed Postgres allows about **25 connections per 1GB RAM** (minus
 
 ### TLS to Managed Postgres
 
-Compose connection URLs are patched with `sslmode=require`. Auth/Realtime/Meta use service SSL flags (`GOTRUE_DB_SSLMODE`, `DB_SSL`, `PGSSLMODE` / `PG_META_DB_SSL_MODE`). Studio has no `POSTGRES_SSL` in this pin, so the DBaaS overlay sets Studio `POSTGRES_DB=${POSTGRES_DB}?sslmode=require`, uses `supabase_admin` for read/write and read-only, and injects a URI-encoded `POSTGRES_PASSWORD` (`STUDIO_POSTGRES_PASSWORD_URI`) because Studio does not encode passwords in connection strings. `setup-dbaas.sh` runs `docker compose … up -d --force-recreate` so running containers pick up the rewritten env (brief outage on re-run). Storage relies on the same `DATABASE_URL` SSL query param — **not** `NODE_TLS_REJECT_UNAUTHORIZED=0`.
+Compose connection URLs are patched with `sslmode=require`. Auth/Realtime/Meta use service SSL flags (`GOTRUE_DB_SSLMODE`, `DB_SSL`, `PGSSLMODE` / `PG_META_DB_SSL_MODE`). Studio has no `POSTGRES_SSL` in this pin, so the DBaaS overlay sets Studio `POSTGRES_DB=${POSTGRES_DB}?sslmode=require`, uses `supabase_admin` for read/write and read-only, and injects a URI-encoded `POSTGRES_PASSWORD` (`STUDIO_POSTGRES_PASSWORD_URI`). Storage relies on the same `DATABASE_URL` SSL query param — **not** `NODE_TLS_REJECT_UNAUTHORIZED=0`.
 
 ### Modifying database settings later
 

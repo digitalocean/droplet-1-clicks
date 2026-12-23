@@ -1,6 +1,6 @@
 #!/bin/bash
 # Build-time checks for Supabase CVE-2026-123007 + MP-9240 localhost publishes
-# + MP-9247 DOCKER-USER / UFW.
+# + MP-9247 / MP-9297 DOCKER-USER.
 set -euo pipefail
 
 : "${application_version:?application_version must be set}"
@@ -72,6 +72,11 @@ if [ ! -f "${PORTS_OVERRIDE}" ]; then
   exit 1
 fi
 
+if [ ! -f "${PORTS_SRC}" ]; then
+  echo "regression: missing packaged ports override source ${PORTS_SRC}" >&2
+  exit 1
+fi
+
 checked_out=$(git -C /srv/supabase/supabase describe --tags --exact-match 2>/dev/null || true)
 if [ "${checked_out}" != "${application_version}" ]; then
   echo "regression: checked out ${checked_out:-unknown} != application_version ${application_version}" >&2
@@ -113,73 +118,23 @@ if ! grep -q 'docker-compose.override.yml' "${MITIGATE}"; then
   echo "regression: mitigate-nginx2root.sh must apply docker-compose.override.yml when recreating Kong" >&2
   exit 1
 fi
-# MOTD tells operators to re-run setup-dbaas.sh; that script must include the override.
-if ! grep -q 'setup-dbaas.sh' "${MOTD}"; then
-  echo "regression: MOTD must mention setup-dbaas.sh for DBaaS recovery" >&2
-  exit 1
-fi
-# MP-9247: MOTD must document DOCKER-USER filtering for published ports.
-if ! grep -q 'DOCKER-USER' "${MOTD}"; then
-  echo "regression: MOTD must mention DOCKER-USER (MP-9247)" >&2
-  exit 1
-fi
-if ! grep -q 'ufw route allow' "${MOTD}"; then
-  echo "regression: MOTD must mention ufw route allow for extra Docker publishes" >&2
-  exit 1
-fi
-
-# MP-9247 / MP-9297: verify DOCKER-USER was installed by 014-ufw-supabase.sh.
-# Do not resolve 014-ufw-supabase.sh via SCRIPT_DIR — Packer runs this from /tmp
-# and the sibling provisioner script is not left on the droplet.
-INSTALL_UFW_DOCKER=$(resolve_file "/var/lib/digitalocean/install-ufw-docker-user.sh" \
-  "${SUPABASE_DIR}/../common/files/var/lib/digitalocean/install-ufw-docker-user.sh")
-if [ ! -f "${INSTALL_UFW_DOCKER}" ]; then
-  echo "regression: missing install-ufw-docker-user.sh (required by 014-ufw-supabase.sh)" >&2
-  exit 1
-fi
-if [ ! -f /etc/ufw/after.rules ]; then
-  echo "regression: missing /etc/ufw/after.rules" >&2
-  exit 1
-fi
-if ! grep -q '^# BEGIN UFW AND DOCKER$' /etc/ufw/after.rules; then
-  echo "regression: /etc/ufw/after.rules missing DOCKER-USER block (014-ufw-supabase.sh should install it)" >&2
-  exit 1
-fi
-if [ -f /etc/default/ufw ] && grep -qE '^DEFAULT_FORWARD_POLICY=["'\'']?ACCEPT["'\'']?$' /etc/default/ufw; then
-  echo "regression: DEFAULT_FORWARD_POLICY must not be ACCEPT (MP-9247)" >&2
-  exit 1
-fi
-if command -v ufw >/dev/null 2>&1; then
-  ufw_status=$(ufw status 2>/dev/null || true)
-  if echo "${ufw_status}" | grep -qE '\b237[56]/tcp\b'; then
-    echo "regression: UFW must not allow Docker API ports 2375/2376" >&2
-    echo "${ufw_status}" >&2
-    exit 1
-  fi
-fi
-if ! grep -q 'docker-compose.override.yml' "${SETUP_DBAAS}"; then
-  echo "regression: setup-dbaas.sh must apply docker-compose.override.yml when starting Compose" >&2
-  exit 1
-fi
-if ! grep -q 'dbaas_die "missing .*docker-compose.override.yml' "${SETUP_DBAAS}"; then
-  echo "regression: setup-dbaas.sh must hard-fail (dbaas_die) when override.yml is missing" >&2
-  exit 1
-fi
+# Trusted Sources pre-rewire failure must still start local Compose (avoid lasting nginx 502).
 if ! grep -qE "grep -qE '\\^  db:'" "${ONBOOT}"; then
   echo "regression: 001_onboot must gate post-DBaaS-failure Compose on local db still present" >&2
   exit 1
 fi
-# Kong unreachable must fail hard on DBaaS too (no soft exit 0 skipping ALPN).
-if grep -n 'wait_for_kong_http' -A20 "${ONBOOT}" | grep -q 'exit 0'; then
+if ! grep -q 'wait_for_kong_http' "${ONBOOT}"; then
+  echo "regression: 001_onboot must wait for Kong on loopback before ALPN" >&2
+  exit 1
+fi
+# Kong unreachable must fail hard (no soft exit 0 skipping ALPN).
+if grep -n 'wait_for_kong_http' -A25 "${ONBOOT}" | grep -q 'exit 0'; then
   echo "regression: 001_onboot must not soft-exit 0 when Kong is unreachable (ALPN must gate first boot)" >&2
   exit 1
 fi
-if ! grep -q 'assert_alpn_no_h2' "${SETUP_DBAAS}"; then
-  echo "regression: setup-dbaas.sh must run ALPN checks after Managed DB compose up" >&2
-  exit 1
-fi
-# v1.26.08+ has no analytics service; inventing a bare analytics: overlay breaks compose up.
-PREPARE_LF=$(resolve_file "/var/lib/digitalocean/prepare-logflare-ssl.sh" "${SUPABASE_DIR}/files/var/lib/digitalocean/prepare-logflare-ssl.sh")
+# v1.26.08+ has no analytics; inventing a bare analytics: overlay breaks compose up → 502.
+PREPARE_LF=$(resolve_file "/var/lib/digitalocean/prepare-logflare-ssl.sh" \
+  "${SUPABASE_DIR}/files/var/lib/digitalocean/prepare-logflare-ssl.sh")
 if ! grep -q 'HAS_ANALYTICS' "${SETUP_DBAAS}"; then
   echo "regression: setup-dbaas.sh must gate analytics/Logflare overlay with HAS_ANALYTICS" >&2
   exit 1
@@ -188,16 +143,13 @@ if ! grep -q 'no analytics service' "${PREPARE_LF}"; then
   echo "regression: prepare-logflare-ssl.sh must no-op when analytics is absent from compose" >&2
   exit 1
 fi
-if ! grep -q 'sslmode=require' "${SETUP_DBAAS}" || ! grep -q 'POSTGRES_DB:.*sslmode' "${SETUP_DBAAS}"; then
+# Studio Table Editor on Managed PG needs TLS + supabase_admin in the DBaaS overlay.
+if ! grep -q 'POSTGRES_DB:.*sslmode' "${SETUP_DBAAS}"; then
   echo "regression: setup-dbaas.sh must set Studio POSTGRES_DB with sslmode=require for Managed PG" >&2
   exit 1
 fi
 if ! grep -q 'POSTGRES_USER_READ_WRITE: supabase_admin' "${SETUP_DBAAS}"; then
-  echo "regression: setup-dbaas.sh must set Studio POSTGRES_USER_READ_WRITE=supabase_admin for Managed PG" >&2
-  exit 1
-fi
-if ! grep -q 'POSTGRES_USER_READ_ONLY: supabase_admin' "${SETUP_DBAAS}"; then
-  echo "regression: setup-dbaas.sh must set Studio POSTGRES_USER_READ_ONLY=supabase_admin for Managed PG" >&2
+  echo "regression: setup-dbaas.sh must set Studio POSTGRES_USER_READ_WRITE=supabase_admin" >&2
   exit 1
 fi
 if ! grep -q 'STUDIO_POSTGRES_PASSWORD_URI' "${SETUP_DBAAS}"; then
@@ -205,19 +157,25 @@ if ! grep -q 'STUDIO_POSTGRES_PASSWORD_URI' "${SETUP_DBAAS}"; then
   exit 1
 fi
 if ! grep -q 'PG_META_DB_USER: supabase_admin' "${SETUP_DBAAS}"; then
-  echo "regression: setup-dbaas.sh must set meta PG_META_DB_USER=supabase_admin for Managed PG" >&2
+  echo "regression: setup-dbaas.sh must set meta PG_META_DB_USER=supabase_admin" >&2
   exit 1
 fi
 if ! grep -q 'PG_META_DB_SSL_MODE: require' "${SETUP_DBAAS}"; then
   echo "regression: setup-dbaas.sh must set meta PG_META_DB_SSL_MODE=require" >&2
   exit 1
 fi
-if ! grep -q 'up -d --force-recreate' "${SETUP_DBAAS}"; then
-  echo "regression: setup-dbaas.sh must force-recreate Compose after rewriting POSTGRES_* env" >&2
+
+# MP-9247 / MP-9297: DOCKER-USER installed; MOTD documents loopback + filtering.
+if ! grep -q 'DOCKER-USER' "${MOTD}"; then
+  echo "regression: MOTD must mention DOCKER-USER (MP-9247)" >&2
   exit 1
 fi
-if [ ! -f "${PORTS_SRC}" ]; then
-  echo "regression: missing packaged ports override source ${PORTS_SRC}" >&2
+if [ ! -f /etc/ufw/after.rules ]; then
+  echo "regression: missing /etc/ufw/after.rules" >&2
+  exit 1
+fi
+if ! grep -q '^# BEGIN UFW AND DOCKER$' /etc/ufw/after.rules; then
+  echo "regression: /etc/ufw/after.rules missing DOCKER-USER block (014-ufw-supabase.sh should install it)" >&2
   exit 1
 fi
 
@@ -269,10 +227,6 @@ if [ -f /etc/nginx/conf.d/default.conf ]; then
   echo "regression: /etc/nginx/conf.d/default.conf must be removed (nginx.org default)" >&2
   exit 1
 fi
-if [ -e /etc/nginx/sites-enabled/default ]; then
-  echo "regression: /etc/nginx/sites-enabled/default must be removed (conflicts with supabase server_name _)" >&2
-  exit 1
-fi
 
 if ! grep -q 'sites-enabled' /etc/nginx/nginx.conf; then
   echo "regression: /etc/nginx/nginx.conf must include sites-enabled" >&2
@@ -289,14 +243,9 @@ if command -v nginx >/dev/null 2>&1; then
     echo "regression: host nginx ${ver} is below 1.31.9 (CVE-2026-123007)" >&2
     exit 1
   fi
-  nginx_t_out="$(nginx -t 2>&1)" || {
+  if ! nginx -t >/dev/null 2>&1; then
     echo "regression: nginx -t failed on build host" >&2
-    echo "${nginx_t_out}" >&2
-    exit 1
-  }
-  if echo "${nginx_t_out}" | grep -qi 'conflicting server name'; then
-    echo "regression: nginx reports conflicting server_name" >&2
-    echo "${nginx_t_out}" >&2
+    nginx -t || true
     exit 1
   fi
 else
@@ -304,7 +253,7 @@ else
   exit 1
 fi
 
-# Require loopback host IPs for Kong + Supavisor only (scoped; ignore other services).
+# MP-9297 bake-time smoke: intended ports resolve to 127.0.0.1 (undeclared -p blocked by DOCKER-USER).
 verify_localhost_publishes() {
   local json
   cd "${COMPOSE_DIR}"

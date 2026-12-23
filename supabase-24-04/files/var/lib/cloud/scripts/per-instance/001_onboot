@@ -112,7 +112,9 @@ if [ "${setup_dbaas_rc}" -ne 0 ]; then
     echo "WARNING: setup-dbaas.sh exited ${setup_dbaas_rc}; local db still present — starting Compose (see MOTD / Trusted Sources)" >&2
   else
     echo "ERROR: setup-dbaas.sh exited ${setup_dbaas_rc} after removing local db; refusing half-wired Compose" >&2
-    echo "ERROR: Fix Trusted Sources / see logs, then re-run: /var/lib/digitalocean/setup-dbaas.sh" >&2
+    echo "ERROR: Fix Trusted Sources / see logs, then re-run:" >&2
+    echo "ERROR:   /var/lib/digitalocean/setup-dbaas.sh" >&2
+    echo "ERROR:   cd ${COMPOSE_DIR} && docker compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.dbaas.yml up -d" >&2
     exit 1
   fi
 fi
@@ -149,27 +151,8 @@ compose_up_with_retry() {
   return 1
 }
 
-wait_for_kong_http() {
-  local port="$1"
-  local attempt
-  for attempt in $(seq 1 60); do
-    if curl -sI --max-time 3 "http://127.0.0.1:${port}/" >/dev/null 2>&1; then
-      return 0
-    fi
-    sleep 5
-  done
-  return 1
-}
-
 if ! compose_up_with_retry; then
-  echo "ERROR: Compose failed to start; Studio will 502 until the stack is up" >&2
-  if [ -f /root/.digitalocean_dbaas_credentials ]; then
-    echo "ERROR: After fixing Managed DB Trusted Sources, re-run:" >&2
-    echo "ERROR:   /var/lib/digitalocean/setup-dbaas.sh" >&2
-  else
-    echo "ERROR: Re-run:" >&2
-    echo "ERROR:   cd ${COMPOSE_DIR} && docker compose ${COMPOSE_ARGS[*]} up -d" >&2
-  fi
+  echo "ERROR: Compose failed to start; nginx→Kong will 502 until the stack is up" >&2
   exit 1
 fi
 
@@ -180,18 +163,27 @@ KONG_HTTPS_PORT="${KONG_HTTPS_PORT:-8443}"
 KONG_HTTP_PORT="$(sed -n 's/^KONG_HTTP_PORT=//p' "${ENV_FILE}" | tail -n1)"
 KONG_HTTP_PORT="${KONG_HTTP_PORT:-8000}"
 
-# Kong/Studio can lag after compose up (especially Managed DB). Wait before ALPN.
-# Always fail hard if Kong never answers — CVE-2026-123007 ALPN must not be skipped.
-# SSH still unlocks via trap unlock_ssh EXIT. On DBaaS Trusted Sources lag, fix the
-# DB allowlist then re-run /var/lib/digitalocean/setup-dbaas.sh (runs ALPN there too).
+# Kong waits on Studio healthy; compose up -d can return before :8000 listens.
+# Allow up to ~15 minutes for cold image pulls on small droplets before ALPN.
+wait_for_kong_http() {
+  local port="$1"
+  local attempt
+  local max_attempts="${KONG_WAIT_ATTEMPTS:-180}"
+  for attempt in $(seq 1 "${max_attempts}"); do
+    if curl -sI --max-time 3 "http://127.0.0.1:${port}/" >/dev/null 2>&1; then
+      return 0
+    fi
+    sleep 5
+  done
+  return 1
+}
+
 if ! wait_for_kong_http "${KONG_HTTP_PORT}"; then
   echo "ERROR: Kong not reachable on 127.0.0.1:${KONG_HTTP_PORT} after wait" >&2
   echo "ERROR: Check: docker compose ${COMPOSE_ARGS[*]} ps" >&2
+  echo "ERROR: nginx already proxies to Kong — Studio will 502 until Kong is up" >&2
   if [ -f /root/.digitalocean_dbaas_credentials ]; then
-    echo "ERROR: Managed DB path — Studio may 502 until Trusted Sources allow this Droplet" >&2
-    echo "ERROR: Then re-run: /var/lib/digitalocean/setup-dbaas.sh" >&2
-  else
-    echo "ERROR: Local DB path — Kong must be up for CVE-2026-123007 ALPN checks" >&2
+    echo "ERROR: If Managed DB Trusted Sources blocked boot, fix allowlist then re-run setup-dbaas + compose (see MOTD)" >&2
   fi
   exit 1
 fi
