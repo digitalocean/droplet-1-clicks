@@ -25,7 +25,7 @@ if [ -f "/root/.digitalocean_dbaas_credentials" ]; then
     Check /var/log/one_click_setup.log, add this Droplet IP under the database Trusted Sources if needed,
     then re-run:
       /var/lib/digitalocean/setup-dbaas.sh
-      cd /srv/supabase/supabase/docker && docker compose -f docker-compose.yml -f docker-compose.dbaas.yml up -d
+      cd /srv/supabase/supabase/docker && docker compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.dbaas.yml up -d --force-recreate
     Host: ${db_host}  Port: ${db_port}  Database: ${db_database}  User: ${db_username}"
     fi
 else
@@ -53,6 +53,11 @@ Run setup manually when you are ready to configure a custom domain and TLS:
 
 All Supabase scripts and files may be found in /srv/supabase and the setup
 utility can be run again by launching supabase-setup in that directory.
+
+UFW allows SSH, HTTP, and HTTPS. Docker-published ports are filtered via
+DOCKER-USER; extra -p / compose publishes need ufw route allow on the
+*container* port (or bind 127.0.0.1:<host>:<container> / use a Cloud Firewall).
+Kong and the pooler stay on 127.0.0.1 via docker-compose.override.yml.
 
 Passwords are saved in /root/.digitalocean_passwords
 Setup log: /var/log/one_click_setup.log

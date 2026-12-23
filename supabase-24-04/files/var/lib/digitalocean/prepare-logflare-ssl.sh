@@ -63,6 +63,12 @@ if [ ! -f "${COMPOSE_FILE}" ]; then
 fi
 
 # Match top-level analytics service only (not nested depends_on: analytics:).
+# Upstream self-host compose removed analytics/Logflare (v1.26.08+); nothing to patch.
+if ! grep -qE '^  analytics:' "${COMPOSE_FILE}"; then
+  echo "NOTE: no analytics service in ${COMPOSE_FILE}; skipping Logflare SSL prepare"
+  exit 0
+fi
+
 LOGFLARE_IMAGE=$(awk '
   /^[[:space:]]{2}analytics:[[:space:]]*$/ { f=1; next }
   f && /^[[:space:]]{2}[a-zA-Z0-9_]+:/ { f=0 }
