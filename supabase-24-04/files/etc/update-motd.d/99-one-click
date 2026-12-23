@@ -25,7 +25,7 @@ if [ -f "/root/.digitalocean_dbaas_credentials" ]; then
     Check /var/log/one_click_setup.log, add this Droplet IP under the database Trusted Sources if needed,
     then re-run:
       /var/lib/digitalocean/setup-dbaas.sh
-      cd /srv/supabase/supabase/docker && docker compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.dbaas.yml up -d
+      cd /srv/supabase/supabase/docker && docker compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.dbaas.yml up -d --force-recreate
     Host: ${db_host}  Port: ${db_port}  Database: ${db_database}  User: ${db_username}"
     fi
 else

@@ -160,7 +160,7 @@ if [ -f "${DBAAS_FILE}" ] && [ "$(sed -n "s/^db_protocol=\"\(.*\)\"$/\1/p" "${DB
       echo -e "\nERROR: Timed out waiting for Managed Postgres at ${PG_HOST}:${PG_PORT}." >&2
       echo "ERROR: Refusing to rewire Supabase to an unreachable database." >&2
       echo "ERROR: Add this Droplet's public IP under the database Trusted Sources," >&2
-      echo "ERROR: then re-run: /var/lib/digitalocean/setup-dbaas.sh && cd /srv/supabase/supabase/docker && docker compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.dbaas.yml up -d" >&2
+      echo "ERROR: then re-run: /var/lib/digitalocean/setup-dbaas.sh && cd /srv/supabase/supabase/docker && docker compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.dbaas.yml up -d --force-recreate" >&2
       dbaas_die "Timed out waiting for Managed Postgres — check Trusted Sources"
     fi
     printf .
@@ -442,6 +442,7 @@ SQL
   # Studio (v1.26.08) builds meta connection strings without sslmode and has no
   # POSTGRES_SSL env yet. Appending ?sslmode=require via POSTGRES_DB makes
   # getConnectionString() produce a TLS URL so Table Editor works on Managed PG.
+  # Without this, meta errors lack formattedError and Studio shows a Zod 502-like UI error.
   {
     cat <<EOF
 services:

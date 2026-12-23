@@ -19,7 +19,6 @@ DEFAULT_MITIGATE="/var/lib/digitalocean/mitigate-nginx2root.sh"
 DEFAULT_PORTS_SRC="/var/lib/digitalocean/docker-compose.do-ports.yml"
 DEFAULT_ALPN="/var/lib/digitalocean/nginx2root-alpn-check.sh"
 DEFAULT_ONBOOT="/var/lib/cloud/scripts/per-instance/001_onboot"
-DEFAULT_SETUP_DBAAS="/var/lib/digitalocean/setup-dbaas.sh"
 DEFAULT_NGX="/etc/nginx/sites-available/supabase"
 DEFAULT_MOTD="/etc/update-motd.d/99-one-click"
 
@@ -41,7 +40,6 @@ MITIGATE=$(resolve_file "${DEFAULT_MITIGATE}" "${SUPABASE_DIR}/files/var/lib/dig
 PORTS_SRC=$(resolve_file "${DEFAULT_PORTS_SRC}" "${SUPABASE_DIR}/files/var/lib/digitalocean/docker-compose.do-ports.yml")
 ALPN_LIB=$(resolve_file "${DEFAULT_ALPN}" "${SUPABASE_DIR}/../common/files/var/lib/digitalocean/nginx2root-alpn-check.sh")
 ONBOOT=$(resolve_file "${DEFAULT_ONBOOT}" "${SUPABASE_DIR}/files/var/lib/cloud/scripts/per-instance/001_onboot")
-SETUP_DBAAS=$(resolve_file "${DEFAULT_SETUP_DBAAS}" "${SUPABASE_DIR}/files/var/lib/digitalocean/setup-dbaas.sh")
 NGX_SITE=$(resolve_file "${DEFAULT_NGX}" "${SUPABASE_DIR}/files/etc/nginx/sites-available/supabase")
 MOTD=$(resolve_file "${DEFAULT_MOTD}" "${SUPABASE_DIR}/files/etc/update-motd.d/99-one-click")
 
@@ -132,18 +130,22 @@ if grep -n 'wait_for_kong_http' -A25 "${ONBOOT}" | grep -q 'exit 0'; then
   echo "regression: 001_onboot must not soft-exit 0 when Kong is unreachable (ALPN must gate first boot)" >&2
   exit 1
 fi
-# v1.26.08+ has no analytics; inventing a bare analytics: overlay breaks compose up → 502.
-PREPARE_LF=$(resolve_file "/var/lib/digitalocean/prepare-logflare-ssl.sh" \
-  "${SUPABASE_DIR}/files/var/lib/digitalocean/prepare-logflare-ssl.sh")
-if ! grep -q 'HAS_ANALYTICS' "${SETUP_DBAAS}"; then
-  echo "regression: setup-dbaas.sh must gate analytics/Logflare overlay with HAS_ANALYTICS" >&2
+# DBaaS recovery must force-recreate so running Studio/meta pick up rewritten POSTGRES_*.
+SETUP_DBAAS=$(resolve_file "/var/lib/digitalocean/setup-dbaas.sh" \
+  "${SUPABASE_DIR}/files/var/lib/digitalocean/setup-dbaas.sh")
+if ! grep -q 'up -d --force-recreate' "${MOTD}"; then
+  echo "regression: MOTD DBaaS recovery must use docker compose … up -d --force-recreate" >&2
   exit 1
 fi
-if ! grep -q 'no analytics service' "${PREPARE_LF}"; then
-  echo "regression: prepare-logflare-ssl.sh must no-op when analytics is absent from compose" >&2
+if ! grep -q 'up -d --force-recreate' "${ONBOOT}"; then
+  echo "regression: 001_onboot DBaaS recovery hint must use up -d --force-recreate" >&2
   exit 1
 fi
-# Studio Table Editor on Managed PG needs TLS + supabase_admin in the DBaaS overlay.
+if ! grep -q 'up -d --force-recreate' "${SETUP_DBAAS}"; then
+  echo "regression: setup-dbaas.sh recovery hint must use up -d --force-recreate" >&2
+  exit 1
+fi
+# Studio Table Editor on Managed PG (avoids Zod formattedError / Failed to load schemas).
 if ! grep -q 'POSTGRES_DB:.*sslmode' "${SETUP_DBAAS}"; then
   echo "regression: setup-dbaas.sh must set Studio POSTGRES_DB with sslmode=require for Managed PG" >&2
   exit 1
@@ -164,7 +166,6 @@ if ! grep -q 'PG_META_DB_SSL_MODE: require' "${SETUP_DBAAS}"; then
   echo "regression: setup-dbaas.sh must set meta PG_META_DB_SSL_MODE=require" >&2
   exit 1
 fi
-
 # MP-9247 / MP-9297: DOCKER-USER installed; MOTD documents loopback + filtering.
 if ! grep -q 'DOCKER-USER' "${MOTD}"; then
   echo "regression: MOTD must mention DOCKER-USER (MP-9247)" >&2

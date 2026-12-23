@@ -61,14 +61,14 @@ If the Droplet cannot reach Managed Postgres within ~5 minutes on first boot, DB
 ```bash
 /var/lib/digitalocean/setup-dbaas.sh
 cd /srv/supabase/supabase/docker
-docker compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.dbaas.yml up -d
+docker compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.dbaas.yml up -d --force-recreate
 ```
 
-Kong (`8000`/`8443`) and the pooler stay on `127.0.0.1` via `docker-compose.override.yml` (MP-9240). Bare `docker compose up -d` auto-loads it; when using `-f`, always list `docker-compose.override.yml` too. Nginx on 80/443 remains the public entrypoint.
+Use `--force-recreate` so already-running Studio/meta pick up rewritten `POSTGRES_*` (plain `up -d` can leave stale env). Kong (`8000`/`8443`) and the pooler stay on `127.0.0.1` via `docker-compose.override.yml` (MP-9240). Bare `docker compose up -d` auto-loads it; when using `-f`, always list `docker-compose.override.yml` too. Nginx on 80/443 remains the public entrypoint.
 
 ### Connection limits
 
-DigitalOcean Managed Postgres allows about **25 connections per 1GB RAM** (minus 3 reserved for maintenance). The Supabase stack opens many pools (Supavisor, PostgREST, Auth, Storage, Realtime, Logflare). On first boot with DBaaS, this 1-Click lowers pool sizes so a small Marketplace DB can start. Prefer a **2GB+** Managed Database for production; if you see `remaining connection slots are reserved for roles with the SUPERUSER attribute`, resize the DB or lower `POOLER_DEFAULT_POOL_SIZE` in `/srv/supabase/supabase/docker/.env` and restart Compose.
+DigitalOcean Managed Postgres allows about **25 connections per 1GB RAM** (minus 3 reserved for maintenance). The Supabase stack opens many pools (Supavisor, PostgREST, Auth, Storage, Realtime, Logflare). On first boot with DBaaS, this 1-Click lowers pool sizes so a small Marketplace DB can start. Prefer a **2GB+** Managed Database for production; if you see `remaining connection slots are reserved for roles with the SUPERUSER attribute`, resize the DB or lower `POOLER_DEFAULT_POOL_SIZE` in `/srv/supabase/supabase/docker/.env` and `docker compose … up -d --force-recreate` (include override + dbaas `-f` list when Managed DB is in use).
 
 ### TLS to Managed Postgres
 
@@ -78,7 +78,9 @@ Compose connection URLs are patched with `sslmode=require`. Auth/Realtime/Meta u
 
 - **Managed DB credentials:** `/root/.digitalocean_dbaas_credentials` and `/root/.digitalocean_passwords` (`POSTGRES_*`, `DATABASE_URL`)
 - **Supabase stack env:** `/srv/supabase/supabase/docker/.env`
-- **Password rotation:** If you change managed DB credentials in the control panel, update `/root/.digitalocean_passwords`, `/etc/environment`, and `/srv/supabase/supabase/docker/.env` to match, then restart the stack
+- **Password rotation:** If you change managed DB credentials in the control panel, update `/root/.digitalocean_passwords`, `/etc/environment`, and `/srv/supabase/supabase/docker/.env` to match, then recreate so containers pick up new `POSTGRES_*`:
+  `cd /srv/supabase/supabase/docker && docker compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.dbaas.yml up -d --force-recreate`
+  (`docker compose restart` keeps stale env.)
 
 ## File Locations
 

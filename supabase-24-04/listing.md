@@ -58,10 +58,10 @@ Supabase runs as Docker Compose services under `/srv/supabase/supabase/docker`.
 |--------|----------|--------------------|
 | Start | `cd /srv/supabase/supabase/docker && docker compose up -d` | `cd /srv/supabase/supabase/docker && docker compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.dbaas.yml up -d` |
 | Stop | `cd /srv/supabase/supabase/docker && docker compose down` | `cd /srv/supabase/supabase/docker && docker compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.dbaas.yml down` |
-| Restart | `cd /srv/supabase/supabase/docker && docker compose restart` | `cd /srv/supabase/supabase/docker && docker compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.dbaas.yml restart` |
+| Restart (reload env) | `cd /srv/supabase/supabase/docker && docker compose up -d --force-recreate` | `cd /srv/supabase/supabase/docker && docker compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.dbaas.yml up -d --force-recreate` |
 | Status | `cd /srv/supabase/supabase/docker && docker compose ps` | `cd /srv/supabase/supabase/docker && docker compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.dbaas.yml ps` |
 | Logs | `cd /srv/supabase/supabase/docker && docker compose logs -f` | `cd /srv/supabase/supabase/docker && docker compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.dbaas.yml logs -f` |
-| Update | `docker compose pull && docker compose up -d` (from compose dir; or bump `application_version` in a new image) | Same `-f` list as Start (DBaaS), then `pull` / `up -d` |
+| Update | `docker compose pull && docker compose up -d --force-recreate` (from compose dir; or bump `application_version` in a new image) | Same `-f` list as Restart (DBaaS), then `pull` / `up -d --force-recreate` |
 | Domain TLS | `/var/supabase/supabase-setup.sh` | `/var/supabase/supabase-setup.sh` |
 
 Nginx: `systemctl {start|stop|restart|status} nginx`
@@ -83,12 +83,12 @@ On first boot the Droplet:
 
 1. Waits for the managed cluster (up to a few minutes) and **aborts** if unreachable (e.g. Trusted Sources)
 2. Points Supabase at Managed Postgres and removes only the local `db` service (keeps `vector`)
-3. Fail-fast bootstraps required roles/schemas (`auth`, `storage`, `_supabase`, etc.) and TLS for analytics/auth/storage
+3. Fail-fast bootstraps required roles/schemas (`auth`, `storage`, `_supabase`, etc.) and TLS for auth/storage/realtime (analytics/Logflare overlay only when that service still exists upstream)
 4. Saves connection details to `/root/.digitalocean_passwords` and `DATABASE_URL` in `/etc/environment`
 
-Add the Droplet IP under the database cluster’s **Trusted Sources** in the [control panel](https://cloud.digitalocean.com/databases). If the DB is unreachable on first boot, DBaaS setup aborts instead of starting a broken stack — see `/var/log/one_click_setup.log`, then re-run `/var/lib/digitalocean/setup-dbaas.sh` and `docker compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.dbaas.yml up -d`.
+Add the Droplet IP under the database cluster’s **Trusted Sources** in the [control panel](https://cloud.digitalocean.com/databases). If the DB is unreachable on first boot, DBaaS setup aborts instead of starting a broken stack — see `/var/log/one_click_setup.log`, then re-run `/var/lib/digitalocean/setup-dbaas.sh` and `docker compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.dbaas.yml up -d --force-recreate` (force-recreate so Studio/meta do not keep stale `POSTGRES_*`).
 
-Prefer a **2GB+** Managed Database. Small plans (~25 connections/GB) can be exhausted by the Supabase stack; this 1-Click lowers pool sizes on DBaaS first boot. If you see `remaining connection slots are reserved…`, resize the DB or reduce `POOLER_DEFAULT_POOL_SIZE` in `/srv/supabase/supabase/docker/.env` and restart Compose.
+Prefer a **2GB+** Managed Database. Small plans (~25 connections/GB) can be exhausted by the Supabase stack; this 1-Click lowers pool sizes on DBaaS first boot. If you see `remaining connection slots are reserved…`, resize the DB or reduce `POOLER_DEFAULT_POOL_SIZE` in `/srv/supabase/supabase/docker/.env` and `docker compose … up -d --force-recreate` (see table above).
 
 Storage talks to Managed Postgres over TLS via `DATABASE_URL?sslmode=require` (and `PGSSLMODE=require`); this image does **not** set `NODE_TLS_REJECT_UNAUTHORIZED=0`.
 

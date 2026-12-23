@@ -114,7 +114,7 @@ if [ "${setup_dbaas_rc}" -ne 0 ]; then
     echo "ERROR: setup-dbaas.sh exited ${setup_dbaas_rc} after removing local db; refusing half-wired Compose" >&2
     echo "ERROR: Fix Trusted Sources / see logs, then re-run:" >&2
     echo "ERROR:   /var/lib/digitalocean/setup-dbaas.sh" >&2
-    echo "ERROR:   cd ${COMPOSE_DIR} && docker compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.dbaas.yml up -d" >&2
+    echo "ERROR:   cd ${COMPOSE_DIR} && docker compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.dbaas.yml up -d --force-recreate" >&2
     exit 1
   fi
 fi
