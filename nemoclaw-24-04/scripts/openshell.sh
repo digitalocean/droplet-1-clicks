@@ -141,8 +141,16 @@ openshell --version
 
 # Stable PATH for non-interactive root shells (QA, cloud-init, ssh cmd).
 # nvm only loads from ~/.bashrc in interactive login shells.
+# Install a thin wrapper at /usr/local/bin/nemoclaw so later `nemoclaw onboard`
+# (extra agents) always remediates sandbox Node — plain symlink would skip that.
 if command -v nemoclaw >/dev/null 2>&1; then
-  ln -sfn "$(command -v nemoclaw)" /usr/local/bin/nemoclaw
+  mkdir -p /usr/local/libexec
+  ln -sfn "$(command -v nemoclaw)" /usr/local/libexec/nemoclaw
+  if [ -f /opt/nemoclaw-cli-wrapper.sh ]; then
+    install -m 0755 /opt/nemoclaw-cli-wrapper.sh /usr/local/bin/nemoclaw
+  else
+    ln -sfn /usr/local/libexec/nemoclaw /usr/local/bin/nemoclaw
+  fi
 fi
 
 # MOTD is provisioned under files/etc; ensure it is executable for login.

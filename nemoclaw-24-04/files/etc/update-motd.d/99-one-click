@@ -3,6 +3,17 @@
 # Configured as part of the DigitalOcean 1-Click Image build process
 
 myip=$(hostname -I | awk '{print$1}')
+
+# Show NOT COMPLETED only if setup has started but not finished (wizard stamp
+# plus first-login hook still in bashrc). First SSH before the wizard runs has
+# the hook from onboot but no stamp yet — do not warn then.
+setup_pending=0
+setup_started_stamp="/var/lib/digitalocean/nemoclaw-setup-started"
+if [ -f "$setup_started_stamp" ] \
+  && grep -q '/etc/setup_wizard\.sh' /root/.bashrc 2>/dev/null; then
+  setup_pending=1
+fi
+
 cat <<EOF
 ********************************************************************************
 
@@ -22,12 +33,46 @@ Extra public publishes need an explicit allow, e.g.:
 Or bind to localhost only:
   docker run -p 127.0.0.1:6379:6379 ...
 
+EOF
+
+if [ "$setup_pending" -eq 1 ]; then
+  cat <<EOF
+SETUP STATUS: NOT COMPLETED
+
+  First-login setup (/etc/setup_wizard.sh) has not finished yet.
+  This login continues remaining steps automatically — stay connected until it
+  completes (post-onboard work can take several minutes).
+
+  If you stop mid-onboard in this SSH session (Ctrl-C / cancel):
+    nemoclaw onboard --resume
+  If the SSH session disconnects: SSH again — remaining steps continue.
+
+EOF
+else
+  cat <<EOF
 GETTING STARTED
 
   First login runs /etc/setup_wizard.sh (nemoclaw onboard).
-  After onboard:
-    nemoclaw <your-sandbox> connect
-    openclaw tui
+  When onboard finishes, use the Launch / Connect lines it prints for your
+  agent (those open the agent TUI). Later:
+    nemoclaw list
+    nemoclaw launch <sandbox>
+  Agent aliases also work (same sandboxes): nemohermes, nemo-deepagents.
+
+EOF
+fi
+
+cat <<EOF
+DIGITALOCEAN SERVERLESS INFERENCE
+
+  During onboard, choose your agent (e.g. OpenClaw or Hermes) and then
+  Provider: Other OpenAI-compatible endpoint
+  Base URL:  https://inference.do-ai.run/v1
+  API key:   Model Access Key from
+             https://cloud.digitalocean.com/model-studio/manage-keys
+  Model:     chat model id (example: kimi-k3)
+  List ids:  curl -s https://inference.do-ai.run/v1/models \\
+               -H "Authorization: Bearer \$KEY" | jq -r '.data[].id'
 
   SSH: ssh root@$myip
 
