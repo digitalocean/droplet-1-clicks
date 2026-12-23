@@ -12,12 +12,12 @@ if [ -z "${TARGET_VERSION}" ]; then
     fi
     echo "Current image: ${CURRENT_IMAGE}"
     echo "Usage: $0 <version>"
-    echo "Example: $0 0.13.5"
+    echo "Example: $0 0.14.3"
     echo "Note: pass the version without the leading 'v' (GHCR tag is v<version>)."
     exit 1
 fi
 
-# Allow callers to pass either 0.13.5 or v0.13.5
+# Allow callers to pass either 0.14.3 or v0.14.3
 case "${TARGET_VERSION}" in
     v*) IMAGE_TAG="${TARGET_VERSION}" ;;
     *) IMAGE_TAG="v${TARGET_VERSION}" ;;
