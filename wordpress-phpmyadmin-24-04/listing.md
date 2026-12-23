@@ -6,15 +6,15 @@ A DigitalOcean 1-Click Droplet running **WordPress** with **phpMyAdmin** on **Ub
 
 - Ubuntu 24.04 LTS
 - WordPress (latest stable)
-- phpMyAdmin (latest stable, served at `/phpmyadmin`)
+- phpMyAdmin 5.2.3 (served at `/phpmyadmin`)
 - Caddy (HTTP/HTTPS, Let's Encrypt)
 - PHP 8.3 FPM
-- MySQL 8.4 (local; disabled when Managed Database is used)
+- MySQL 8.0 (local Ubuntu package; disabled when Managed Database is used)
 - WP-CLI, WP-Fail2Ban, fail2ban, Postfix (loopback), UFW
 
 ## Droplet size
 
-Minimum **2 GB RAM** (MySQL 8.4, PHP-FPM, Caddy, WordPress, and phpMyAdmin on one Droplet). For production traffic or heavier plugin sets, **4 GB+** is recommended.
+Minimum **2 GB RAM** (MySQL 8.0, PHP-FPM, Caddy, WordPress, and phpMyAdmin on one Droplet). For production traffic or heavier plugin sets, **4 GB+** is recommended.
 
 ## Getting Started
 

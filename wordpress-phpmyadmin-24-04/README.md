@@ -67,9 +67,9 @@ This 1-Click installs and configures:
 - **Ubuntu 24.04 LTS** - Long-term support base operating system
 - **Caddy** - Web server and reverse proxy with automatic HTTPS (Let's Encrypt)
 - **PHP 8.3 FPM** - PHP FastCGI Process Manager for WordPress and phpMyAdmin
-- **MySQL 8.4** - Relational database (local; optional Managed Database)
+- **MySQL 8.0** - Relational database from Ubuntu (local; optional Managed Database)
 - **WordPress (Latest)** - Latest stable WordPress release (version recorded at image build)
-- **phpMyAdmin (Latest)** - Latest stable release from phpmyadmin.net at `/phpmyadmin`
+- **phpMyAdmin 5.2.3** - Pinned stable release from phpmyadmin.net at `/phpmyadmin`
 - **WP-CLI** - WordPress command-line interface
 - **WP-Fail2Ban Plugin** - Installed and activated during first-login setup
 - **UFW Firewall** - Pre-configured with secure defaults
