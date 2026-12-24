@@ -89,10 +89,11 @@ certificate when possible, and installs the renewal cron job.
 WEB TERMINAL (when nginx is enabled)
 ====================================
 
-ttyd serves a root shell on a local Unix socket (/run/ttyd-goose/ttyd.sock), with
-its own credentials (-c) matching the nginx Basic Auth user/password (goose).
-nginx listens on 80/443, rejects cross-origin WebSocket upgrades, proxies to the
-socket, and enforces HTTP Basic authentication.
+ttyd serves a root shell on a local Unix socket (/run/ttyd-goose/ttyd.sock) that
+is only reachable by root and www-data (mode 0660). ttyd is started only when the
+web console is enabled. nginx listens on 80/443, rejects cross-origin WebSocket
+upgrades, proxies to the socket, and enforces HTTP Basic authentication
+(user goose). The password is not passed to ttyd on the command line.
 
 When the web console was skipped, nginx and ttyd-goose are stopped and disabled.
 

@@ -10,7 +10,7 @@ Goose is an AI agent framework for real work: install packages, run commands, ed
 
 | Component | Role |
 |-----------|------|
-| **ttyd** | Web terminal on a local Unix socket (`/run/ttyd-goose/ttyd.sock`), started only when the web console is enabled. Requires its own credentials (same user/password as nginx Basic Auth). |
+| **ttyd** | Web terminal on a local Unix socket (`/run/ttyd-goose/ttyd.sock`), started only when the web console is enabled. Socket is `root:www-data` mode `0660`; browser auth is nginx HTTP Basic Auth (not ttyd `-c`, so the password never appears in the process list). |
 | **nginx** | Listens on 80/443, terminates TLS, enforces **HTTP Basic Auth**, rejects cross-origin WebSocket upgrades, reverse-proxies to ttyd. |
 | **Certbot (venv)** | `/opt/certbot-venv` with Certbot 5.4+ for **IP address** certificates using Let's Encrypt's **shortlived** profile (six-day lifetime; renewal is scheduled). |
 | **First-login script** | `/opt/goose/first-login-setup.sh` (hooked from `/root/.bashrc` until setup completes). |
@@ -107,8 +107,7 @@ UFW is configured via `014-ufw-nginx.sh`: **SSH**, **HTTP**, and **HTTPS** are a
 | `/root/.goose-web-console-disabled` | Present if you skipped the web password at first login |
 | `/opt/goose/nginx-*.conf.tpl` | nginx templates used during boot / setup |
 | `/etc/nginx/.goose-ttyd.htpasswd` | HTTP Basic credentials for the web console |
-| `/etc/goose/ttyd.env` | ttyd `-c` credentials (`TTYD_CRED`); mode `600`; created when the console is enabled |
-| `/etc/systemd/system/ttyd-goose.service` | Goose ttyd unit (Unix socket; package `ttyd` unit is masked) |
+| `/etc/systemd/system/ttyd-goose.service` | Goose ttyd unit (Unix socket behind nginx; package `ttyd` unit is masked) |
 | `/root/.goose_web_console_password.txt` | Plain-text copy of the web password (remove when appropriate) |
 | `/root/.goose-first-login-done` | Marker that first-login completed |
 | `/opt/certbot-venv/bin/certbot` | Certbot for issuance and renewal |

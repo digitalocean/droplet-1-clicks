@@ -51,6 +51,7 @@ if [ "$WEB_SKIP" -eq 1 ]; then
     echo "Skipping nginx and TLS web setup (no HTTP/HTTPS reverse proxy)."
     rm -f /root/.goose_web_console_password.txt
     rm -f /etc/nginx/sites-enabled/goose-ttyd /etc/nginx/sites-enabled/goose-bootstrap /etc/nginx/sites-enabled/default
+    # Drop legacy ttyd env file from images that used -c credentials (MP-9257).
     rm -f /etc/goose/ttyd.env
     systemctl disable --now ttyd-goose 2>/dev/null || true
     systemctl disable nginx --now 2>/dev/null || true
@@ -60,7 +61,6 @@ if [ "$WEB_SKIP" -eq 1 ]; then
 else
     umask 077
     install -d -m 0700 /root
-    install -d -m 0700 /etc/goose
     printf '%s\n' "$WEB_PASS" >/root/.goose_web_console_password.txt
     chmod 600 /root/.goose_web_console_password.txt
     echo "Saved plain-text copy for your records: /root/.goose_web_console_password.txt (mode 600). Delete it after you store the password elsewhere."
@@ -69,12 +69,9 @@ else
     chmod 640 /etc/nginx/.goose-ttyd.htpasswd
     chown root:www-data /etc/nginx/.goose-ttyd.htpasswd
 
-    # ttyd -c credentials (same user/password as nginx Basic Auth); root-only env file.
-    # Escape for systemd EnvironmentFile double-quoted values (POSIX-like: \ " $ `).
-    _ttyd_cred_esc=$(printf '%s' "goose:${WEB_PASS}" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/\$/\\$/g' -e 's/`/\\`/g')
-    printf 'TTYD_CRED="%s"\n' "$_ttyd_cred_esc" >/etc/goose/ttyd.env
-    chmod 600 /etc/goose/ttyd.env
-    unset _ttyd_cred_esc
+    # Do not pass the web password to ttyd via -c (visible in /proc/*/cmdline).
+    # nginx Basic Auth + Unix socket ACL (root:www-data 0660) protect the console.
+    rm -f /etc/goose/ttyd.env
 
     systemctl daemon-reload
     systemctl enable --now ttyd-goose
