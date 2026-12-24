@@ -79,6 +79,76 @@ echo ""
 echo "Step 2: WordPress Admin Account Setup"
 echo "----------------------------------------"
 
+# Admin email is also Caddy's Let's Encrypt contact. Reject reserved
+# documentation domains (RFC 2606) that ACME refuses, which otherwise leaves
+# HTTPS broken with "tlsv1 alert internal error" and no wizard warning.
+function validate_setup_email(){
+  local candidate="$1"
+  local domain
+  local tld
+
+  if ! printf '%s' "$candidate" | grep -Eq '^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$'; then
+    echo "Invalid email address. Use a real mailbox (e.g. you@yourdomain.com)."
+    return 1
+  fi
+
+  domain=$(printf '%s' "$candidate" | awk -F@ '{print tolower($2)}')
+  # Exact reserved names and any subdomain (e.g. mail.example.com)
+  case "$domain" in
+    example.com|example.net|example.org|localhost|invalid|test|*.example.com|*.example.net|*.example.org|*.localhost)
+      echo "Email domain '${domain}' is reserved for documentation and is rejected by Let's Encrypt."
+      echo "Use a real email address so HTTPS certificates can be issued."
+      return 1
+      ;;
+  esac
+
+  tld=${domain##*.}
+  case "$tld" in
+    example|test|invalid|localhost)
+      echo "Email TLD '.${tld}' is reserved and is rejected by Let's Encrypt."
+      echo "Use a real email address so HTTPS certificates can be issued."
+      return 1
+      ;;
+  esac
+
+  return 0
+}
+
+function wait_for_https(){
+  local url="$1"
+  local tls_ok=false
+  local verify
+
+  echo "Waiting for Let's Encrypt certificate (this can take up to about 2 minutes)..."
+  local _
+  for _ in $(seq 1 60); do
+    # ssl_verify_result=0 means a trusted cert was negotiated. Do not require
+    # HTTP 200 — app errors must not look like Let's Encrypt failure.
+    verify=$(curl -sS --max-time 5 -o /dev/null -w '%{ssl_verify_result}' "$url" 2>/dev/null) || verify=""
+    if [ "$verify" = "0" ]; then
+      tls_ok=true
+      break
+    fi
+    sleep 2
+  done
+
+  if [ "$tls_ok" = true ]; then
+    echo "✓ HTTPS certificate issued"
+    return 0
+  fi
+
+  echo ""
+  echo "WARNING: HTTPS certificate not confirmed yet."
+  echo "Browsers may show 'tlsv1 alert internal error' until a trusted cert is active."
+  echo "Caddy may still finish issuing shortly — recheck the site URL in a minute."
+  echo ""
+  echo "If it stays broken, check Caddy logs, fix the contact email in /etc/caddy/Caddyfile, and restart:"
+  echo "  journalctl -u caddy -n 50 --no-pager"
+  echo "  systemctl restart caddy"
+  echo ""
+  return 1
+}
+
 # Show WordPress password requirements before the user types a password:
 # https://wordpress.org/documentation/article/password-best-practices/
 function show_password_requirements(){
@@ -134,9 +204,17 @@ function validate_wordpress_password(){
 
 function wordpress_admin_account(){
 
-  while [ -z "$email" ]
+  while true
   do
+    email=""
     read -p "Your Email Address: " email
+    if [ -z "$email" ]; then
+      echo "Email cannot be empty."
+      continue
+    fi
+    if validate_setup_email "$email"; then
+      break
+    fi
   done
 
   while [ -z "$username" ]
@@ -262,14 +340,79 @@ systemctl restart caddy
 
 echo "✓ Caddy configured with automatic HTTPS"
 echo ""
+https_ok=0
+if wait_for_https "https://$server_ip/"; then
+  https_ok=1
+fi
+echo ""
+
+# If ACME failed, stop redirecting HTTP→HTTPS so the site stays usable on HTTP
+# while Caddy may still retry TLS in the background.
+if [ "$https_ok" -ne 1 ]; then
+  cat > /etc/caddy/Caddyfile <<EOF
+# Global options
+{
+    email $email
+}
+
+# HTTP site (no redirect — HTTPS cert not confirmed yet)
+http://$server_ip {
+    root * /var/www/html
+    php_fastcgi unix//run/php/php8.3-fpm.sock
+    file_server
+    encode gzip
+    try_files {path} {path}/ /index.php?{query}
+    @blocked {
+        path */xmlrpc.php
+        path */.git/*
+        path */wp-config.php
+    }
+    respond @blocked 403
+    @upload_php path_regexp upload_php (?i)/(uploads|media|files|cache)/.*\.(php|php[0-9]+|phtml|phar|phps|pht)$
+    respond @upload_php 403
+}
+
+# Keep HTTPS block so ACME can still obtain a cert after email/DNS is fixed
+https://$server_ip {
+    tls {
+        issuer acme {
+            dir https://acme-v02.api.letsencrypt.org/directory
+            profile shortlived
+        }
+    }
+    root * /var/www/html
+    php_fastcgi unix//run/php/php8.3-fpm.sock
+    file_server
+    encode gzip
+    try_files {path} {path}/ /index.php?{query}
+    @blocked {
+        path */xmlrpc.php
+        path */.git/*
+        path */wp-config.php
+    }
+    respond @blocked 403
+    @upload_php path_regexp upload_php (?i)/(uploads|media|files|cache)/.*\.(php|php[0-9]+|phtml|phar|phps|pht)$
+    respond @upload_php 403
+}
+EOF
+  systemctl reload caddy 2>/dev/null || systemctl restart caddy 2>/dev/null || true
+  echo "Fell back to HTTP (no HTTPS redirect) until a trusted certificate is issued."
+  echo ""
+fi
 
 echo "Step 6: Installing security plugins..."
 echo "----------------------------------------"
 sleep 3
 
-# Update WordPress URLs to use HTTPS
-wp --allow-root --path="/var/www/html" option update home "https://$server_ip" 2>/dev/null
-wp --allow-root --path="/var/www/html" option update siteurl "https://$server_ip" 2>/dev/null
+# Only switch WordPress to HTTPS after a trusted cert is confirmed.
+# Leaving http:// avoids a broken https:// siteurl when ACME fails.
+if [ "$https_ok" -eq 1 ]; then
+  wp --allow-root --path="/var/www/html" option update home "https://$server_ip" 2>/dev/null
+  wp --allow-root --path="/var/www/html" option update siteurl "https://$server_ip" 2>/dev/null
+  site_url="https://$server_ip"
+else
+  site_url="http://$server_ip"
+fi
 
 wp plugin install wp-fail2ban --allow-root --path="/var/www/html" 2>/dev/null
 wp plugin activate wp-fail2ban --allow-root --path="/var/www/html" 2>/dev/null
@@ -281,12 +424,16 @@ cp /etc/skel/.bashrc /root
 
 echo ""
 echo "================================================================"
-echo "🎉 WordPress Installation Complete!"
+if [ "$https_ok" -eq 1 ]; then
+  echo "🎉 WordPress Installation Complete!"
+else
+  echo "WordPress installation finished — HTTPS not confirmed yet"
+fi
 echo "================================================================"
 echo ""
 echo "Your WordPress site is now accessible at:"
 echo ""
-echo "    👉  https://$server_ip"
+echo "    👉  $site_url"
 echo ""
 echo "Admin login:"
 echo "    Username: $username"
@@ -296,9 +443,16 @@ echo "================================================================"
 echo ""
 echo "📝 Additional Information:"
 echo ""
-echo "• SSL: Short-lived certificates (auto-renew every ~6 days)"
+if [ "$https_ok" -eq 1 ]; then
+  echo "• SSL: Short-lived certificates (auto-renew every ~6 days)"
+else
+  echo "• SSL: Trusted certificate not confirmed yet — using HTTP (no HTTPS redirect)"
+  echo "• Retry: fix email in /etc/caddy/Caddyfile, then systemctl restart caddy"
+  echo "• After HTTPS works: wp option update home https://$server_ip && wp option update siteurl https://$server_ip"
+fi
 echo "• Web server: Caddy (automatic HTTPS)"
 echo "• Add custom domain: /root/wp_setup_domain.sh"
+echo "• If HTTPS fails: journalctl -u caddy -n 50 --no-pager"
 echo ""
 echo "================================================================"
 echo ""
