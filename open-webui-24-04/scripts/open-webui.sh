@@ -1,9 +1,21 @@
 #!/bin/sh
 set -eu
 
-# open port for clients
-ufw allow 3000
+# DOCKER-USER so published ports honor UFW route rules (MP-9247)
+if [ -x /var/lib/digitalocean/install-ufw-docker-user.sh ]; then
+  /var/lib/digitalocean/install-ufw-docker-user.sh
+elif [ -f /var/lib/digitalocean/install-ufw-docker-user.sh ]; then
+  sh /var/lib/digitalocean/install-ufw-docker-user.sh
+else
+  echo "ERROR: missing /var/lib/digitalocean/install-ufw-docker-user.sh" >&2
+  exit 1
+fi
+
+# Intended public ports only: Open WebUI publishes 3000:8080
+ufw allow 3000/tcp comment 'Open WebUI'
 ufw limit ssh/tcp
+# Route allow: DOCKER-USER matches the *container* port after DNAT
+ufw route allow proto tcp from any to any port 8080 comment 'Open WebUI (Docker, host :3000)'
 ufw --force enable
 
 OPEN_WEBUI_IMAGE="ghcr.io/open-webui/open-webui:v${application_version}"

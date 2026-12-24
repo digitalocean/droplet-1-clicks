@@ -1,17 +1,63 @@
 #!/bin/bash
+set -euo pipefail
 
-# Add first-login task
-cat >> /root/.bashrc <<EOM
-cd /srv/temporal
+# Always lift the 018-force-ssh-logout ForceCommand, even if init fails below.
+unlock_ssh() {
+  sed -e '/Match User root/d' \
+      -e '/.*ForceCommand.*droplet.*/d' \
+      -i /etc/ssh/sshd_config
+  systemctl restart ssh || true
+}
+trap unlock_ssh EXIT
+
+TEMPORAL_DIR=/srv/temporal
+ENV_FILE="${TEMPORAL_DIR}/.env"
+PASSWORD_FILE=/root/.digitalocean_passwords
+
+set_env() {
+  local key="$1"
+  local value="$2"
+  if grep -qE "^${key}=" "${ENV_FILE}"; then
+    sed -i "s|^${key}=.*|${key}=${value}|" "${ENV_FILE}"
+  else
+    echo "${key}=${value}" >>"${ENV_FILE}"
+  fi
+}
+
+if [ ! -f "${ENV_FILE}" ]; then
+  echo "temporal: missing ${ENV_FILE}" >&2
+  exit 1
+fi
+
+# One random password per droplet; keep it root-only and out of MOTD.
+current_pw="$(sed -n 's/^POSTGRES_PASSWORD=//p' "${ENV_FILE}" | head -1)"
+if [ -z "${current_pw}" ] || [ "${current_pw}" = "temporal" ] || [ "${current_pw}" = "PLACEHOLDER_WILL_BE_REPLACED_ON_FIRST_BOOT" ]; then
+  postgres_password="$(openssl rand -base64 32 | tr -d '\n=+/' | cut -c1-32)"
+  set_env POSTGRES_PASSWORD "${postgres_password}"
+else
+  postgres_password="${current_pw}"
+fi
+
+# Restrict umask only while writing root secrets. Do not leave umask 077 in
+# effect for gen-ca.sh — containers (uid/gid 1000) need leaf keys mode 640.
+_prev_umask="$(umask)"
+umask 077
+cat >"${PASSWORD_FILE}" <<EOF
+postgres_password=${postgres_password}
+EOF
+chmod 600 "${PASSWORD_FILE}"
+chmod 600 "${ENV_FILE}"
+umask "${_prev_umask}"
+
+cd "${TEMPORAL_DIR}"
+export COMPANY_NAME=do-temporal
+export TEMPORAL_LOCAL_CERT_DIR=/srv/temporal/certs/public
+export TEMPORAL_LOCAL_KEY_DIR=/srv/temporal/certs/private
 bash gen-ca.sh
-bash start-temporal.sh
-cp -f /etc/skel/.bashrc /root/.bashrc
-EOM
 
-
-# Remove the ssh force logout command
-sed -e '/Match User root/d' \
-    -e '/.*ForceCommand.*droplet.*/d' \
-    -i /etc/ssh/sshd_config
-
-systemctl restart ssh
+systemctl daemon-reload
+systemctl enable temporal
+if ! systemctl restart temporal; then
+  echo "temporal: stack failed to start; see journalctl -u temporal" >&2
+  exit 1
+fi

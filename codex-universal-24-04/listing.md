@@ -22,18 +22,25 @@ Run [OpenAI codex-universal](https://github.com/openai/codex-universal) on Digit
 
 ## System Requirements
 
-The codex-universal image is large and includes many language toolchains. Use these Droplet sizes as a guide:
+The codex-universal image is large and includes many language toolchains. Marketplace / Vendor Portal floors should match:
+
+| Requirement | Value |
+|-------------|-------|
+| `minMemory` | **8 GB** |
+| `minDiskRequirement` | **160 GB** |
+
+Droplet size guide:
 
 | Use Case | RAM | CPU | Storage |
 |----------|-----|-----|---------|
-| Minimum | 4 GB | 2 vCPU | 50 GB |
-| Recommended | 8 GB | 4 vCPU | 80 GB |
+| Minimum (Marketplace floor) | 8 GB | 4 vCPU | 160 GB |
+| Recommended | 8 GB+ | 4 vCPU+ | 160 GB+ |
 
 ## Included System Components
 
 - **Ubuntu 24.04 LTS** — Base operating system
 - **Docker & Docker Compose** — Container runtime
-- **Codex Universal** — `ghcr.io/openai/codex-universal:latest`
+- **Codex Universal** — local CVE-patched image `codex-universal-do:cve-2026-12-21` (from pinned `ghcr.io/openai/codex-universal` digest)
 - **systemd service** — `codex-universal.service` keeps the dev container running
 - **UFW Firewall** — SSH only (rate-limited); Docker publishes filtered via DOCKER-USER
 
@@ -42,7 +49,7 @@ The codex-universal image is large and includes many language toolchains. Use th
 ### 1. Deploy the Droplet
 
 1. Select this 1-Click App from the DigitalOcean Marketplace
-2. Choose at least **4 GB RAM** (8 GB recommended)
+2. Choose at least **8 GB RAM** and **160 GB** disk (Marketplace minimum)
 3. Add your SSH key for secure access
 4. Optionally set `CODEX_ENV_*` droplet environment variables to customize language versions
 5. Create the Droplet
@@ -103,11 +110,19 @@ Supported variables (see [upstream docs](https://github.com/openai/codex-univers
 | `CODEX_ENV_PHP_VERSION` | `8.4` |
 | `CODEX_ENV_JAVA_VERSION` | `21` |
 
-**PHP note:** This 1-Click rebuilds PHP **8.2.36**, **8.3.37**, **8.4.28**, and **8.5.13** via phpenv/php-build (2026-11-19 security releases), including fixes for critical issues such as [CVE-2026-115560](https://www.php.net/ChangeLog-8.php#8.5.13). Default `CODEX_ENV_PHP_VERSION` is **8.4**; all four majors are available as `{major}snapshot` builds.
+**PHP note:** This 1-Click rebuilds PHP **8.2.37**, **8.3.38**, **8.4.29**, and **8.5.14** via phpenv/php-build ([2026-12-17 security releases](https://www.php.net/news/2026-12-17-1/php-8-2-37-php-8-3-38-php-8-4-29-php-8-5-14-and-php-8-6-1-released)), including Critical fixes such as [CVE-2026-128988](https://www.cve.org/CVERecord?id=CVE-2026-128988). Default `CODEX_ENV_PHP_VERSION` is **8.4**; all four majors are available as `{major}snapshot` builds.
 
-**Node.js note:** This 1-Click ships only Node **22** and **24**, patched for [CVE-2026-111497](https://nodejs.org/en/blog/vulnerability/october-2026-security-releases). Upstream also documents Node 18/20; those majors are end-of-life with no fix and are **not** installed here. Set `CODEX_ENV_NODE_VERSION` to `22` or `24` only (droplet create-time `=18`/`=20` will fail validation).
+**Node.js note:** This 1-Click ships only Node **22** (`22.24.0`+) and **24** (`24.24.0`+), patched for the [Dec 9 2026 High batch](https://nodejs.org/en/blog/vulnerability/december-2026-security-releases) and [CVE-2026-111497](https://nodejs.org/en/blog/vulnerability/october-2026-security-releases). Upstream also documents Node 18/20; those majors are end-of-life with no fix and are **not** installed here. Set `CODEX_ENV_NODE_VERSION` to `22` or `24` only (droplet create-time `=18`/`=20` will fail validation).
+
+**Java note:** This 1-Click ships Eclipse Temurin only (**25.0.5.1**, **21.0.13.1** default, **17.0.21.1**, **11.0.33.1**) for [CVE-2026-114938](https://nvd.nist.gov/vuln/detail/CVE-2026-114938) (Java4Shell). Upstream OpenJDK and EOL majors **22** / **23** / **24** are **not** installed. Set `CODEX_ENV_JAVA_VERSION` to `25`, `21`, `17`, or `11` only.
+
+**Erlang note:** Erlang/OTP is bumped to **27.3.4.21** (2026-12-09 OTP security patch). Ruby **3.4.13** is baked into the image for [CVE-2026-132825](https://www.cve.org/CVERecord?id=CVE-2026-132825).
 
 You can also pass these as droplet environment variables when creating the Droplet.
+
+## Reason for update (Vendor Portal)
+
+Remediate MP-9351: restore Temurin Java4Shell (`CVE-2026-114938`); bump PHP to 2026-12-17 Critical floors; Node Dec 9 High; Erlang/OTP 27.3.4.21; bake Ruby 3.4.13; upgrade container apt (`libbrotli1` / zlib / apt).
 
 ## Managing the Service
 

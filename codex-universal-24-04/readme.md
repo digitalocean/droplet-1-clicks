@@ -90,21 +90,21 @@ The update helper pulls the configured image tag from `/opt/codex-universal/.env
 ## Security
 
 - SSH-only UFW firewall; DOCKER-USER filters published container ports (MP-9247 / MP-9284)
-- Codex Universal image pulled from the upstream latest tag
-- `CODEX_ENV_*` allowlist validation on boot
+- Local CVE-patched image (`codex-universal-do:cve-2026-12-21`) from pinned upstream digest (MP-9351)
+- PHP 8.2.37 / 8.3.38 / 8.4.29 / 8.5.14; Node 22.24.0 / 24.24.0; Temurin Java; Erlang 27.3.4.21; Ruby 3.4.13 baked; container apt upgraded
+- `CODEX_ENV_*` allowlist validation on boot (rejects EOL Node 18/20 and Java 22/23/24)
 - `security_opt: no-new-privileges:true` on the container
-- `/opt/codex-universal/test-codex-universal.sh` includes runtime security checks
+- `/opt/codex-universal/test-codex-universal.sh` includes runtime security checks (UFW / DOCKER-USER + PHP/Node/Java/Erlang/apt floors)
 - Docker API ports 2375/2376 are not opened
 
 Extra `-p` / compose `ports:` publishes need `ufw route allow proto tcp from any to any port <container-port>`, or bind `127.0.0.1`. The default compose file publishes no host ports. The dev container runs as root by design.
 
 ### Rebuild QA (after Packer snapshot)
 
-On-image checks (`/opt/codex-universal/test-codex-universal.sh`) cover UFW active, SSH LIMIT/ALLOW, DOCKER-USER in `after.rules` / iptables, and no default publishes. Also verify from another host:
-
-1. SSH to the droplet works; default compose publishes no ports.
-2. `docker run -d --name ufw-qa -p 6379:6379 redis:alpine` then from another host `redis-cli -h <DROPLET_IP> ping` must fail (undeclared `-p` blocked).
-3. `ufw route allow proto tcp from any to any port 6379` then retest — ping should succeed; remove the container and rule when done.
+1. Packer build completes; Temurin / PHP / Node / Erlang / Ruby / apt gates in `010-codex-universal.sh` pass.
+2. Getting Started + `/opt/codex-universal/test-codex-universal.sh` after first boot (UFW, SSH LIMIT/ALLOW, DOCKER-USER in `after.rules` / iptables, no default publishes, CVE floors).
+3. Full droplet reboot; re-run the test script.
+4. From another host: undeclared publish blocked — `docker run -d --name ufw-qa -p 6379:6379 redis:alpine` then `redis-cli -h <DROPLET_IP> ping` must fail; `ufw route allow proto tcp from any to any port 6379` then retest should succeed; remove container and rule when done.
 
 ## Notes
 

@@ -5,7 +5,7 @@
     "image_name": "open-webui-24-04-snapshot-{{timestamp}}",
     "apt_packages": "apt-transport-https ca-certificates curl software-properties-common git build-essential libsystemd-dev jq unzip docker.io",
     "application_name": "Open Web UI",
-    "application_version": "0.13.5"
+    "application_version": "0.14.3"
   },
   "sensitive-variables": ["do_api_token"],
   "builders": [
