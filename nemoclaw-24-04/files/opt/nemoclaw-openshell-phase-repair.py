@@ -21,12 +21,16 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import shutil
 import sqlite3
 import subprocess
 import sys
 import time
 from pathlib import Path
+
+# Exact 0.0.116 token only (reject 0.0.1161 / 10.0.116 substring traps).
+OPENSHELL_116_RE = re.compile(r"(?:^|[^0-9.])0\.0\.116(?:[^0-9.]|$)")
 
 
 ERROR_PHASE = 3
@@ -181,7 +185,10 @@ def main() -> int:
     args = parser.parse_args()
 
     ver = openshell_version()
-    require("0.0.116" in ver, f"only OpenShell 0.0.116 is supported (got {ver!r})")
+    require(
+        OPENSHELL_116_RE.search(ver) is not None,
+        f"only OpenShell 0.0.116 is supported (got {ver!r})",
+    )
 
     dbs = args.db or candidate_dbs()
     if not dbs:
