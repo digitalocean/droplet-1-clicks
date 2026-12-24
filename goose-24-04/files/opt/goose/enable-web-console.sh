@@ -41,7 +41,6 @@ done
 
 umask 077
 install -d -m 0700 /root
-install -d -m 0700 /etc/goose
 printf '%s\n' "$WEB_PASS" >/root/.goose_web_console_password.txt
 chmod 600 /root/.goose_web_console_password.txt
 echo "Saved password copy at /root/.goose_web_console_password.txt (mode 600). Delete when no longer needed."
@@ -50,12 +49,9 @@ htpasswd -cb /etc/nginx/.goose-ttyd.htpasswd goose "$WEB_PASS"
 chmod 640 /etc/nginx/.goose-ttyd.htpasswd
 chown root:www-data /etc/nginx/.goose-ttyd.htpasswd
 
-# ttyd -c credentials (same user/password as nginx Basic Auth); root-only env file.
-# Escape for systemd EnvironmentFile double-quoted values (POSIX-like: \ " $ `).
-_ttyd_cred_esc=$(printf '%s' "goose:${WEB_PASS}" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/\$/\\$/g' -e 's/`/\\`/g')
-printf 'TTYD_CRED="%s"\n' "$_ttyd_cred_esc" >/etc/goose/ttyd.env
-chmod 600 /etc/goose/ttyd.env
-unset _ttyd_cred_esc
+# Do not pass the web password to ttyd via -c (visible in /proc/*/cmdline).
+# nginx Basic Auth + Unix socket ACL (root:www-data 0660) protect the console.
+rm -f /etc/goose/ttyd.env
 
 echo "Starting ttyd (Unix-socket web terminal backend)..."
 systemctl daemon-reload
