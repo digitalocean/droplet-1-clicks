@@ -59,6 +59,11 @@ GETTING STARTED
     nemoclaw launch <sandbox>
   Agent aliases also work (same sandboxes): nemohermes, nemo-deepagents.
 
+  After a host reboot, sandboxes are recovered automatically
+  (nemoclaw-reboot-recover.service). If launch still says Error:
+    sudo systemctl start nemoclaw-reboot-recover.service
+    nemoclaw launch <sandbox>
+
 EOF
 fi
 

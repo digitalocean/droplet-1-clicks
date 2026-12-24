@@ -1,0 +1,17 @@
+[Unit]
+Description=NemoClaw: recover OpenShell sandboxes after reboot (OpenShell 0.0.116)
+Documentation=https://github.com/NVIDIA/NemoClaw/issues/15339
+After=docker.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/nemoclaw-reboot-recover.sh
+TimeoutStartSec=300
+RemainAfterExit=yes
+Environment=HOME=/root
+Environment=XDG_RUNTIME_DIR=/run/user/0
+
+[Install]
+WantedBy=multi-user.target
