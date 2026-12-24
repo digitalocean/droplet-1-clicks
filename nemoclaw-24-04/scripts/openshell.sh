@@ -157,3 +157,18 @@ fi
 if [ -f /etc/update-motd.d/99-one-click ]; then
   chmod +x /etc/update-motd.d/99-one-click
 fi
+
+# Post-reboot sandbox recovery for OpenShell 0.0.116 Error wedge
+# (NVIDIA/NemoClaw#15339). Linger so user gateway units survive reboot without
+# an interactive login; clean-stop avoids latching Error on graceful reboot.
+chmod +x /opt/nemoclaw-reboot-recover.sh \
+  /opt/nemoclaw-sandbox-clean-stop.sh \
+  /opt/nemoclaw-openshell-phase-repair.py 2>/dev/null || true
+if command -v loginctl >/dev/null 2>&1; then
+  loginctl enable-linger root 2>/dev/null || true
+fi
+if command -v systemctl >/dev/null 2>&1; then
+  systemctl daemon-reload 2>/dev/null || true
+  systemctl enable nemoclaw-reboot-recover.service 2>/dev/null || true
+  systemctl enable nemoclaw-sandbox-clean-stop.service 2>/dev/null || true
+fi
