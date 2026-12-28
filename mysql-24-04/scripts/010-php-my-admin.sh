@@ -1,8 +1,6 @@
 #!/bin/sh
 
 # Own the bits
-chown -R www-data: /var/log/apache2
-chown -R www-data: /etc/apache2
 chown -R www-data: /var/www
 
 # Manually update phpmyadmin to latest version

@@ -2,13 +2,29 @@
 
 set -e
 
-# Configure UFW firewall
+# Configure UFW firewall (DOCKER-USER so published ports honor UFW route rules)
+if [ -x /var/lib/digitalocean/install-ufw-docker-user.sh ]; then
+  /var/lib/digitalocean/install-ufw-docker-user.sh
+elif [ -f /var/lib/digitalocean/install-ufw-docker-user.sh ]; then
+  sh /var/lib/digitalocean/install-ufw-docker-user.sh
+else
+  echo "ERROR: missing /var/lib/digitalocean/install-ufw-docker-user.sh" >&2
+  exit 1
+fi
+
 # Allow Coolify web interface (8000), HTTP, HTTPS, and SSH
 ufw allow 8000/tcp comment 'Coolify Web Interface'
 ufw allow 80/tcp comment 'HTTP'
 ufw allow 443/tcp comment 'HTTPS'
 ufw allow 6001/tcp comment 'Coolify Realtime'
 ufw allow 6002/tcp comment 'Coolify Soketi'
+# Route allows: DOCKER-USER matches the *container* port after DNAT.
+# Coolify prod compose: "${APP_PORT:-8000}:8080", "6001:6001", "6002:6002"
+ufw route allow proto tcp from any to any port 80 comment 'HTTP (Docker)'
+ufw route allow proto tcp from any to any port 443 comment 'HTTPS (Docker)'
+ufw route allow proto tcp from any to any port 8080 comment 'Coolify Web container (host :8000)'
+ufw route allow proto tcp from any to any port 6001 comment 'Coolify Realtime (Docker)'
+ufw route allow proto tcp from any to any port 6002 comment 'Coolify Soketi (Docker)'
 ufw limit ssh/tcp
 ufw --force enable
 

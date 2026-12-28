@@ -10,8 +10,12 @@
 # Doctor must run with the gateway stopped (state DB ownership). The 1-Click
 # unit is root-owned/custom (not CLI-managed), so doctor needs:
 #   OPENCLAW_SERVICE_REPAIR_POLICY=external
+# Always cd to /home/openclaw first: sudo -u keeps the caller's cwd, and
+# OpenClaw's SQLite worker fails with spawn /usr/bin/node EACCES when that
+# cwd is unreadable to openclaw (e.g. /root mode 700). See openclaw#204678.
 # Manual repair:
 #   systemctl stop openclaw
+#   cd /home/openclaw
 #   sudo -u openclaw -H env HOME=/home/openclaw OPENCLAW_SERVICE_REPAIR_POLICY=external \
 #     openclaw doctor --fix --yes --non-interactive
 #   systemctl start openclaw
@@ -35,9 +39,9 @@ usage() {
     cat <<'EOF'
 Usage: /opt/update-openclaw.sh
 
-Installs the latest OpenClaw release from npm. Stops the gateway, runs
-doctor --fix with OPENCLAW_SERVICE_REPAIR_POLICY=external, syncs gateway
-config, and restarts.
+Resolves the current npm "latest" to an exact version, installs that pin,
+stops the gateway, runs doctor --fix with OPENCLAW_SERVICE_REPAIR_POLICY=external,
+syncs gateway config, ensures the sandbox image, and restarts.
 EOF
 }
 
@@ -217,9 +221,33 @@ run_openclaw_doctor_fix() {
     # HOME must be the openclaw user home so doctor finds ~/.openclaw state.
     # OPENCLAW_SERVICE_REPAIR_POLICY=external: 1-Click openclaw.service is
     # root-owned/custom; doctor must not try to own its lifecycle.
-    sudo -u "$OPENCLAW_USER" -H env HOME="$OPENCLAW_HOME" \
-        OPENCLAW_SERVICE_REPAIR_POLICY=external \
-        openclaw doctor --fix --yes --non-interactive
+    #
+    # sudo -u preserves the caller's cwd. OpenClaw's SQLite read-only worker
+    # passes that cwd to child spawn; if it is unreadable to openclaw (typical
+    # when root runs this from /root), spawn fails with EACCES and doctor
+    # misreports an unreadable state database (openclaw#204678 / PR #204714).
+    if [ ! -d "$OPENCLAW_HOME" ]; then
+        echo "❌ Error: missing ${OPENCLAW_HOME}; cannot run doctor." >&2
+        return 1
+    fi
+
+    # Ownership must succeed before doctor; swallowing chown errors makes later
+    # SQLite/state failures look like corruption instead of permissions.
+    local state_dir="${OPENCLAW_HOME}/.openclaw"
+    if [ -e "$state_dir" ]; then
+        if ! chown -R "${OPENCLAW_USER}:${OPENCLAW_USER}" "$state_dir"; then
+            echo "❌ Error: failed to chown ${state_dir} to ${OPENCLAW_USER}:${OPENCLAW_USER}." >&2
+            echo "   Fix ownership (e.g. immutable attrs / mount options), then retry doctor." >&2
+            return 1
+        fi
+    fi
+
+    (
+        cd "$OPENCLAW_HOME" || exit 1
+        sudo -u "$OPENCLAW_USER" -H env HOME="$OPENCLAW_HOME" \
+            OPENCLAW_SERVICE_REPAIR_POLICY=external \
+            openclaw doctor --fix --yes --non-interactive
+    )
 }
 
 case "${1:-}" in
@@ -236,18 +264,31 @@ case "${1:-}" in
         ;;
 esac
 
-echo "Updating OpenClaw to latest from npm..."
+echo "Updating OpenClaw from npm (resolve latest → exact version pin)..."
 
 ensure_node_for_openclaw
 stop_openclaw_for_maintenance
 
-echo "Installing openclaw@latest from npm..."
-if npm install -g openclaw@latest; then
+# Avoid the floating "latest" dist-tag at install time: resolve once, then pin.
+TARGET_VERSION="$(npm view openclaw version 2>/dev/null || true)"
+if [ -z "${TARGET_VERSION}" ]; then
+    echo "❌ Error: could not resolve openclaw version from npm (npm view openclaw version)." >&2
+    systemctl start openclaw || true
+    exit 1
+fi
+
+echo "Installing openclaw@${TARGET_VERSION} from npm..."
+if npm install -g "openclaw@${TARGET_VERSION}"; then
     echo "OpenClaw package install succeeded."
 
     INSTALLED_VERSION="$(npm list -g openclaw --depth=0 2>/dev/null | grep openclaw@ | sed 's/.*openclaw@//' | sed 's/ .*//' || true)"
     if [ -z "${INSTALLED_VERSION}" ]; then
         echo "❌ Error: openclaw installed but version could not be detected" >&2
+        systemctl start openclaw || true
+        exit 1
+    fi
+    if [ "${INSTALLED_VERSION}" != "${TARGET_VERSION}" ]; then
+        echo "❌ Error: installed openclaw@${INSTALLED_VERSION} but expected @${TARGET_VERSION}." >&2
         systemctl start openclaw || true
         exit 1
     fi
@@ -267,6 +308,7 @@ if npm install -g openclaw@latest; then
         echo "   Docs: https://docs.openclaw.ai/reference/database-schemas" >&2
         echo "   Gateway left stopped on openclaw@${INSTALLED_VERSION}. Retry:" >&2
         echo "     sudo systemctl stop openclaw" >&2
+        echo "     cd /home/openclaw" >&2
         echo "     sudo -u openclaw -H env HOME=/home/openclaw OPENCLAW_SERVICE_REPAIR_POLICY=external \\" >&2
         echo "       openclaw doctor --fix --yes --non-interactive" >&2
         echo "     sudo systemctl start openclaw" >&2
@@ -283,6 +325,28 @@ if npm install -g openclaw@latest; then
         fi
     fi
 
+    # Newer OpenClaw defaults to openclaw-sandbox:trixie-slim and fails turns
+    # hard if that tag is missing (will not reuse bookworm-slim). With
+    # sandbox.mode=all this is required before restarting the gateway.
+    echo "Ensuring OpenClaw sandbox image is present..."
+    if [ ! -x /opt/build-openclaw-sandbox.sh ]; then
+        echo "❌ Error: missing executable /opt/build-openclaw-sandbox.sh." >&2
+        echo "   Gateway left stopped on openclaw@${INSTALLED_VERSION}." >&2
+        echo "   Refresh build-openclaw-sandbox.sh + openclaw-sandbox/Dockerfile together," >&2
+        echo "   then: sudo /opt/build-openclaw-sandbox.sh && sudo systemctl start openclaw" >&2
+        exit 1
+    fi
+    if ! /opt/build-openclaw-sandbox.sh; then
+        echo "❌ Error: sandbox image build failed after installing openclaw@${INSTALLED_VERSION}." >&2
+        echo "   Agents cannot run with sandbox.mode=all without openclaw-sandbox:trixie-slim." >&2
+        echo "   Gateway left stopped. Repair:" >&2
+        echo "     # Keep Dockerfile + build script in sync (trixie-slim, not bookworm)." >&2
+        echo "     sudo /opt/build-openclaw-sandbox.sh" >&2
+        echo "     sudo systemctl start openclaw" >&2
+        exit 1
+    fi
+    echo "Sandbox image ready."
+
     echo "Starting OpenClaw..."
     if systemctl start openclaw; then
         echo "✅ OpenClaw updated and restarted successfully!"
@@ -295,7 +359,7 @@ if npm install -g openclaw@latest; then
         exit 1
     fi
 else
-    echo "❌ Error: Failed to install openclaw@latest" >&2
+    echo "❌ Error: Failed to install openclaw@${TARGET_VERSION}" >&2
     systemctl start openclaw || true
     exit 1
 fi

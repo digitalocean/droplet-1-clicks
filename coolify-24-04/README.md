@@ -161,14 +161,14 @@ Located in `/opt/`:
 When a droplet is created from this image:
 
 1. **SSH Configuration**: Removes forced logout for root user
-2. **SSH Key Generation**: Generates unique Coolify localhost keys (`-C coolify`) and attempts authorization in `/root/.ssh/authorized_keys`
+2. **SSH Key Generation**: Generates unique Coolify localhost keys (`-C coolify`) and authorizes them in `/etc/ssh/authorized_keys.d/coolify`
 3. **Coolify Installation**: Starts Coolify via `systemctl enable --now coolify`
 4. **Service Startup**: Waits for containers to be ready; systemd unit is active
 5. **Localhost SSH sync**: Runs `/opt/coolify-sync-localhost-ssh.sh` and marks trust configured only if a real host SSH check passes (soft-fail continues first boot if not)
 6. **Information File**: Creates `/root/coolify_info.txt` with access details (success vs repair messaging)
 7. **MOTD Display**: Shows access information on SSH login
 
-Marketplace safety: Packer cleanup wipes `authorized_keys` at **image build** time. Authorization runs only on **per-instance** first boot.
+Marketplace safety (follow-up to [#509](https://github.com/digitalocean/droplet-1-clicks/pull/509) / MP-9232): Packer cleanup still wipes `/root/.ssh/authorized_keys` at **image build** time. First-boot localhost trust from #509 is kept, but written to `/etc/ssh/authorized_keys.d/coolify` (`Match User root` sshd drop-in) so Vendor Portal `img_check` still sees an empty `~/.ssh/authorized_keys` while Validate keeps working.
 
 ## First Login Experience
 
@@ -188,7 +188,8 @@ Localhost SSH trust is attempted/verified on first boot (SSH port **22** for Val
 
 ### Firewall Rules (UFW)
 
-The following ports are automatically configured:
+The following ports are automatically configured (INPUT + `ufw route allow`
+for Docker-published ports via DOCKER-USER):
 
 | Port | Service | Description |
 |------|---------|-------------|
@@ -198,6 +199,11 @@ The following ports are automatically configured:
 | 8000 | Coolify UI | Web interface |
 | 6001 | Realtime | Real-time updates |
 | 6002 | Soketi | WebSocket server |
+
+Extra Docker publishes (`-p` / compose `ports:`) need an explicit route allow
+on the **container** port (Coolify UI is `8000:8080`, so the built-in rule is
+for **8080**), e.g. `ufw route allow proto tcp from any to any port 3000`,
+or bind `127.0.0.1:<host>:<container>` / use a Cloud Firewall.
 
 ### Docker Network
 
@@ -276,8 +282,10 @@ docker ps | grep coolify
 systemctl is-active coolify
 systemctl status coolify
 
-# Localhost SSH trust
-grep coolify /root/.ssh/authorized_keys
+# Localhost SSH trust (Coolify keys live outside ~/.ssh/authorized_keys)
+grep coolify /etc/ssh/authorized_keys.d/coolify
+# img_check path must stay Coolify-free:
+! grep -E '(root@)?coolify|cpk:' /root/.ssh/authorized_keys 2>/dev/null
 ssh -i /data/coolify/ssh/keys/id.root@host.docker.internal \
   -o BatchMode=yes -o StrictHostKeyChecking=accept-new root@127.0.0.1 true
 

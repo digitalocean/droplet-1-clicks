@@ -219,6 +219,148 @@ disable_apt_list() {
   return 0
 }
 
+# bcrypt hash for internal_users.yml via hash.sh -p.
+hash_opensearch_password() {
+  local pass="$1"
+  local out hash
+  export OPENSEARCH_JAVA_HOME="${OPENSEARCH_JAVA_HOME:-${JAVA_HOME:-/usr/share/opensearch/jdk}}"
+  out="$(/usr/share/opensearch/plugins/opensearch-security/tools/hash.sh -p "${pass}")" \
+    || { echo "ERROR: hash.sh failed" >&2; return 1; }
+  hash="$(printf '%s\n' "${out}" | grep -Eo '\$2[aby]?\$[0-9]+\$[./A-Za-z0-9]+' | tail -n1)"
+  if [ -z "${hash}" ]; then
+    echo "ERROR: hash.sh did not emit a bcrypt hash" >&2
+    printf '%s\n' "${out}" | sed 's/^/  hash.sh: /' >&2 || true
+    return 1
+  fi
+  printf '%s\n' "${hash}"
+}
+
+# Keep only admin + Dashboards service account (strip upstream demo users).
+write_internal_users_yml() {
+  local admin_hash="$1"
+  local dashboards_hash="$2"
+  local dest="/etc/opensearch/opensearch-security/internal_users.yml"
+
+  cat > "${dest}" <<EOF
+---
+_meta:
+  type: "internalusers"
+  config_version: 2
+
+admin:
+  hash: "${admin_hash}"
+  reserved: true
+  backend_roles:
+  - "admin"
+  description: "Admin user"
+
+kibanaserver:
+  hash: "${dashboards_hash}"
+  reserved: true
+  description: "OpenSearch Dashboards server user"
+EOF
+  chmod 600 "${dest}"
+  chown opensearch:opensearch "${dest}"
+}
+
+wait_for_opensearch() {
+  local i=0
+  # Any TLS HTTP response (incl. 401) means the HTTP layer is up.
+  until curl -sk --max-time 5 "https://localhost:9200" >/dev/null 2>&1; do
+    i=$((i + 1))
+    if [ "${i}" -ge 90 ]; then
+      echo "ERROR: OpenSearch did not become ready on https://localhost:9200" >&2
+      return 1
+    fi
+    sleep 2
+  done
+}
+
+wait_for_dashboards() {
+  local i=0
+  until curl -sk --max-time 5 "https://localhost:5601" >/dev/null 2>&1; do
+    i=$((i + 1))
+    if [ "${i}" -ge 90 ]; then
+      echo "ERROR: OpenSearch Dashboards did not become ready on https://localhost:5601" >&2
+      systemctl status opensearch-dashboards --no-pager -l >&2 || true
+      return 1
+    fi
+    sleep 2
+  done
+}
+
+# Fail closed if known demo credentials still authenticate.
+# Retry: right after securityadmin/restart the security plugin can briefly
+# return 503/000 before settling on 401/200.
+assert_demo_users_rejected() {
+  local admin_pass="$1"
+  local attempt pair code admin_code
+  local demo_ok admin_ok
+
+  for attempt in $(seq 1 30); do
+    demo_ok=1
+    for pair in \
+      readall:readall \
+      kibanaro:kibanaro \
+      logstash:logstash \
+      snapshotrestore:snapshotrestore \
+      kibanaserver:kibanaserver \
+      anomalyadmin:anomalyadmin; do
+      code="$(curl -sk -o /dev/null -w '%{http_code}' --max-time 10 -u "${pair}" https://localhost:9200/ || true)"
+      if [ "${code}" != "401" ]; then
+        demo_ok=0
+        echo "assert attempt ${attempt}/30: '${pair%%:*}' got ${code} (want 401)" >&2
+        break
+      fi
+    done
+
+    admin_code="$(curl -sk -o /dev/null -w '%{http_code}' --max-time 10 \
+      -u "admin:${admin_pass}" https://localhost:9200/ || true)"
+    if [ "${admin_code}" = "200" ]; then
+      admin_ok=1
+    else
+      admin_ok=0
+      echo "assert attempt ${attempt}/30: admin got ${admin_code} (want 200)" >&2
+    fi
+
+    if [ "${demo_ok}" -eq 1 ] && [ "${admin_ok}" -eq 1 ]; then
+      echo "auth assert passed (attempt ${attempt})"
+      return 0
+    fi
+    sleep 2
+  done
+
+  echo "ERROR: demo credentials must return 401 and admin must return 200" >&2
+  return 1
+}
+
+ensure_dashboards_certs_readable() {
+  # Dashboards must read TLS material via the opensearch supplementary group (640).
+  usermod -a -G opensearch opensearch-dashboards
+  chown opensearch:opensearch /etc/opensearch/certs/opensearch.pem /etc/opensearch/certs/opensearch.key
+  chmod 640 /etc/opensearch/certs/opensearch.pem /etc/opensearch/certs/opensearch.key
+}
+
+start_opensearch_dashboards() {
+  ensure_dashboards_certs_readable
+  systemctl daemon-reload
+  # Enable first so a later start failure still leaves the unit enabled for recovery.
+  systemctl enable opensearch-dashboards
+  systemctl reset-failed opensearch-dashboards 2>/dev/null || true
+  systemctl restart opensearch-dashboards || systemctl start opensearch-dashboards
+  wait_for_dashboards
+  if ! systemctl is-active --quiet opensearch-dashboards; then
+    echo "ERROR: opensearch-dashboards is not active after start" >&2
+    systemctl status opensearch-dashboards --no-pager -l >&2 || true
+    return 1
+  fi
+  if [ "$(systemctl is-enabled opensearch-dashboards)" != "enabled" ]; then
+    echo "ERROR: opensearch-dashboards is not enabled after start" >&2
+    return 1
+  fi
+  echo "opensearch-dashboards is enabled and active on :5601"
+}
+
 source /root/packer_vars.sh
 application_version="${APPLICATION_VERSION}"
 dashboards_version="${DASHBOARDS_VERSION:-}"
@@ -229,12 +371,14 @@ export DEBIAN_FRONTEND=noninteractive
 ufw allow 9200/tcp || true
 ufw allow 5601/tcp || true
 
-# Generate password for OpenSearch admin user
+# Generate passwords for OpenSearch admin and Dashboards server user
 admin_opensearch_pass=$(generate_password)
+dashboards_opensearch_pass=$(generate_password)
 
 # Store the passwords securely
 cat > /root/.digitalocean_passwords << EOM
 admin_opensearch_password="${admin_opensearch_pass}"
+dashboards_opensearch_password="${dashboards_opensearch_pass}"
 EOM
 chmod 600 /root/.digitalocean_passwords
 
@@ -274,6 +418,12 @@ if ! install_dashboards "${dashboards_pin}"; then
     || { echo "ERROR: no alternate apt candidate for opensearch-dashboards" >&2; exit 1; }
   install_dashboards "${dashboards_pin}"
 fi
+
+# Enable early (do not start yet) so a later onboot abort still leaves the unit enabled.
+systemctl enable opensearch-dashboards || {
+  echo "ERROR: systemctl enable opensearch-dashboards failed after install" >&2
+  exit 1
+}
 
 # Always apply JVM mitigation so Java4Shell is closed even on fixed JDK hosts
 # (defense in depth) and on any brief window before a package bump.
@@ -337,7 +487,8 @@ EOF
 sudo chmod 600 /etc/opensearch/opensearch.yml
 sudo chown opensearch:opensearch /etc/opensearch/opensearch.yml
 
-# Create the OpenSearch Dashboards configuration file
+# Create the OpenSearch Dashboards configuration file.
+# Use dedicated kibanaserver service account (not admin).
 cat <<EOF | sudo tee /etc/opensearch-dashboards/opensearch_dashboards.yml > /dev/null
 server.host: "0.0.0.0"
 server.port: 5601
@@ -346,8 +497,8 @@ server.ssl.certificate: /etc/opensearch/certs/opensearch.pem
 server.ssl.key: /etc/opensearch/certs/opensearch.key
 opensearch.hosts: ["https://localhost:9200"]
 opensearch.ssl.verificationMode: none
-opensearch.username: "admin"
-opensearch.password: "${admin_opensearch_pass}"
+opensearch.username: "kibanaserver"
+opensearch.password: "${dashboards_opensearch_pass}"
 EOF
 
 # Set proper permissions for the OpenSearch Dashboards configuration file
@@ -366,12 +517,16 @@ sudo rm -rf /etc/opensearch/*.pem
 sudo rm -rf /etc/opensearch/*.key
 sudo rm -rf /etc/opensearch/*.crt
 
+# Rewrite internal_users.yml before securityadmin so upstream demo users are never loaded.
+admin_hash="$(hash_opensearch_password "${admin_opensearch_pass}")"
+dashboards_hash="$(hash_opensearch_password "${dashboards_opensearch_pass}")"
+write_internal_users_yml "${admin_hash}" "${dashboards_hash}"
+
 # Start OpenSearch
 sudo systemctl enable opensearch
 sudo systemctl start opensearch
 
-# Wait for OpenSearch to start
-sleep 10
+wait_for_opensearch
 
 # Run securityadmin.sh on the running cluster
 /usr/share/opensearch/plugins/opensearch-security/tools/securityadmin.sh \
@@ -387,9 +542,11 @@ sudo chmod 600 /etc/opensearch/opensearch-security/*
 
 # Restart OpenSearch to apply changes
 sudo systemctl restart opensearch
+wait_for_opensearch
 
-# Start OpenSearch Dashboards
-sudo systemctl enable opensearch-dashboards
-sudo systemctl start opensearch-dashboards
+# Start Dashboards before the auth assert so a flaky assert cannot leave :5601 unstarted.
+start_opensearch_dashboards
+
+assert_demo_users_rejected "${admin_opensearch_pass}"
 
 # SSH unlock runs via EXIT trap

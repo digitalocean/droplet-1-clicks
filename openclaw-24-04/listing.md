@@ -18,7 +18,7 @@ OpenClaw is a self-hosted personal AI assistant and gateway. The Control UI and 
 - Caddy reverse proxy (ports 80/443 → gateway on `127.0.0.1:18789`)
 - Optional DigitalOcean model access key configuration at first login
 - Helper scripts for start/stop/restart/status/update and custom domain TLS
-- Ubuntu 24.04 LTS with UFW and fail2ban
+- Ubuntu 24.04 LTS with UFW (SSH/HTTP/HTTPS; Docker publishes filtered via DOCKER-USER) and fail2ban
 
 ## System Requirements
 
@@ -32,10 +32,10 @@ OpenClaw runs the gateway on the host and uses Docker for sandboxes. The Control
 ## Included System Components
 
 - **Ubuntu 24.04 LTS**
-- **OpenClaw** `v2026.10.7` (version pinned in the image build)
+- **OpenClaw** `v2026.12.13` (version pinned in the image build)
 - **Node.js 24** (≥**24.22.1**, remediates CVE-2026-111497) and **Docker**
 - **Caddy** reverse proxy (ports 80/443 → gateway on localhost:18789)
-- **UFW** and **fail2ban**
+- **UFW** (SSH rate-limited, 80/443 for Caddy; Docker-published ports filtered via DOCKER-USER) and **fail2ban**
 - Dedicated **`openclaw`** system user
 
 ## Getting Started
@@ -88,12 +88,13 @@ If Serverless Inference was not passed at create time, the first-login wizard ca
 sudo /opt/update-openclaw.sh
 ```
 
-The script installs `openclaw@latest` and updates `OPENCLAW_VERSION` in `/opt/openclaw.env` after a successful install. Prefer the SSH helper over the Control UI update button on this 1-Click image.
+The script resolves npm `latest` to an exact `openclaw@<version>` pin, installs that version, and updates `OPENCLAW_VERSION` in `/opt/openclaw.env` after a successful install. Prefer the SSH helper over the Control UI update button on this 1-Click image.
 
 If the Control UI or CLI misbehaves after an update (including agent DB errors like `schema version N; run openclaw doctor --fix`), stop the gateway first so doctor can take exclusive SQLite maintenance, then repair. The 1-Click uses a root-owned custom `openclaw.service`, so doctor must use `OPENCLAW_SERVICE_REPAIR_POLICY=external`:
 
 ```bash
 sudo systemctl stop openclaw
+cd /home/openclaw   # required: openclaw cannot use root's /root cwd (EACCES)
 sudo -u openclaw -H env HOME=/home/openclaw OPENCLAW_SERVICE_REPAIR_POLICY=external \
   openclaw doctor --fix --yes --non-interactive
 sudo systemctl start openclaw
@@ -103,7 +104,7 @@ sudo /opt/ensure-openclaw-ready.sh
 sudo /opt/apply-inference-from-env.sh
 ```
 
-`/opt/update-openclaw.sh` already stops the gateway, runs that doctor command (with `OPENCLAW_SERVICE_REPAIR_POLICY=external`), syncs gateway config, and only restarts OpenClaw if doctor succeeds. If doctor fails mid-upgrade, the gateway is left stopped on the newly installed package for manual repair.
+`/opt/update-openclaw.sh` already stops the gateway, runs that doctor command (with `OPENCLAW_SERVICE_REPAIR_POLICY=external`), syncs gateway config, ensures `openclaw-sandbox:trixie-slim` is present, and only restarts OpenClaw if doctor **and** the sandbox build succeed. If either fails mid-upgrade, the gateway is left stopped on the newly installed package for manual repair. When hot-patching helpers onto a live droplet, update `/opt/build-openclaw-sandbox.sh` and `/opt/openclaw-sandbox/Dockerfile` together.
 
 systemd: `systemctl {start|stop|restart|status} openclaw`  
 Logs: `journalctl -u openclaw -f`
@@ -150,6 +151,7 @@ This usually means the Droplet is undersized (common on **2 GB / 1 vCPU**). Gate
 - Keep `OPENCLAW_GATEWAY_TOKEN` private; complete Control UI pairing so token alone is not enough
 - Prefer a DigitalOcean Cloud Firewall restricting SSH (and optionally HTTP/HTTPS) to your IP
 - For production, use a custom domain with TLS via `/opt/setup-openclaw-domain.sh`
+- Docker-published ports are filtered via DOCKER-USER; extra `-p` / compose publishes need `ufw route allow` on the *container* port (or bind `127.0.0.1:<host>:<container>` / use a Cloud Firewall)
 - **Remediation for [CVE-2026-111497](https://nodejs.org/en/blog/vulnerability/october-2026-security-releases)** (Brotli RCE; internal trackers VULN-5695 / VULN-5716): ship / upgrade host Node.js to **≥24.22.1** (upstream also fixed 22.23.4 and 26.12.1). The VULN IDs are tracker labels only — the fix is the patched Node runtime. On an older droplet, `sudo /opt/update-openclaw.sh` upgrades Node when below the floor, refreshes the systemd unit PATH so `/usr/bin/node` wins over Homebrew, and restarts; or run `sudo apt-get update && sudo apt-get install -y nodejs && sudo systemctl restart openclaw`.
 
 ## Additional Resources

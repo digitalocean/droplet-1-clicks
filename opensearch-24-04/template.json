@@ -86,6 +86,7 @@
         "common/scripts/014-ufw-http.sh",
         "common/scripts/018-force-ssh-logout.sh",
         "common/scripts/020-application-tag.sh",
+        "opensearch-24-04/scripts/99-opensearch-regression.sh",
         "common/scripts/900-cleanup.sh"
       ]
     }

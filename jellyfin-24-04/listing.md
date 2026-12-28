@@ -10,7 +10,7 @@ Deploy [Jellyfin](https://jellyfin.org), a free and open-source media system tha
 | Docker | Container runtime (`docker.io`) |
 | Jellyfin | `jellyfin/jellyfin:10.11.11` |
 | Caddy | Reverse proxy with automatic Let's Encrypt TLS |
-| UFW | Firewall (SSH 22, HTTP 80, HTTPS 443) |
+| UFW | Firewall (SSH 22, HTTP 80, HTTPS 443); Docker publishes filtered via DOCKER-USER |
 
 ## System Requirements
 
@@ -31,6 +31,12 @@ Deploy [Jellyfin](https://jellyfin.org), a free and open-source media system tha
 **Security note:** Public HTTPS stays disabled until the first SSH claim. After claim, complete the setup wizard right away — the first person to finish it gets full administrative access.
 
 Jellyfin listens on `127.0.0.1:8096` only. Public access is through Caddy on ports 80/443 after claim.
+
+Docker-published ports are filtered via DOCKER-USER. Extra `-p` / compose publishes need `ufw route allow` on the **container** port (or bind `127.0.0.1:<host>:<container>` / use a Cloud Firewall). Example for a custom app published as `3000:3000`:
+
+```bash
+ufw route allow proto tcp from any to any port 3000 comment 'Custom App'
+```
 
 ### Custom Domain (Recommended)
 

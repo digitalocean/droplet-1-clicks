@@ -30,6 +30,11 @@ if ! docker info >/dev/null 2>&1; then
   exit 1
 fi
 
+# Ensure DOCKER-USER from after.rules is loaded now that dockerd is up (MP-9291).
+if command -v ufw >/dev/null 2>&1; then
+  ufw reload || true
+fi
+
 meta() { curl -fsS --retry 10 --retry-connrefused --max-time 2 "$1"; }
 DROPLET_PUBLIC_IP="$(meta http://169.254.169.254/metadata/v1/interfaces/public/0/ipv4/address 2>/dev/null || true)"
 DROPLET_PRIVATE_IP="$(hostname -I | awk '{print $1}')"
@@ -52,6 +57,15 @@ if grep -qE '^NOD_PUBLIC_URL=' "${ENV_FILE}"; then
 else
   printf 'NOD_PUBLIC_URL=%s\n' "${PUBLIC_URL}" >> "${ENV_FILE}"
 fi
+
+# Keep the server on loopback so host Caddy is the only public entry (MP-9291).
+# nod-compose.sh re-applies this on every start/restart/update as well.
+if grep -qE '^NOD_BIND_ADDRESS=' "${ENV_FILE}"; then
+  sed -i 's|^NOD_BIND_ADDRESS=.*|NOD_BIND_ADDRESS=127.0.0.1|' "${ENV_FILE}"
+else
+  printf 'NOD_BIND_ADDRESS=127.0.0.1\n' >> "${ENV_FILE}"
+fi
+
 chmod 600 "${ENV_FILE}"
 
 # Configure host Caddy with shortlived IP cert.

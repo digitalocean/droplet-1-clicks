@@ -45,7 +45,7 @@ Connection string for your OpenSearch:
 
 In a web browser, you can view:
  * OpenSearch API: https://${myip}:9200
- * OpenSearch Dashoards: https://${myip}:5601
+ * OpenSearch Dashboards: https://${myip}:5601
 
 On the server:
   * OpenSearch configuration is located at /etc/opensearch/opensearch.yml

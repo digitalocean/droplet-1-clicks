@@ -1,8 +1,51 @@
 #!/bin/sh
+set -eu
 
-# Remove the ssh force logout command
+ENV_FILE=/opt/open-webui.env
+
+# Remove the ssh force logout command first so SSH is not left locked if later steps fail
 sed -e '/Match User root/d' \
     -e '/.*ForceCommand.*droplet.*/d' \
     -i /etc/ssh/sshd_config
 
 systemctl restart ssh
+
+systemctl enable docker
+systemctl start docker
+
+i=0
+while [ "$i" -lt 30 ]; do
+    if docker info >/dev/null 2>&1; then
+        break
+    fi
+    i=$((i + 1))
+    sleep 2
+done
+
+if ! docker info >/dev/null 2>&1; then
+    echo "ERROR: Docker did not become ready within 60s; skipping Open WebUI start." >&2
+    exit 1
+fi
+
+if [ ! -f "${ENV_FILE}" ]; then
+    echo "ERROR: Missing ${ENV_FILE}; cannot start Open WebUI." >&2
+    exit 1
+fi
+
+# Generate a unique signing key once per droplet (idempotent on re-run)
+if ! grep -q '^WEBUI_SECRET_KEY=' "${ENV_FILE}"; then
+    echo "Generating unique WEBUI_SECRET_KEY for this droplet..."
+    umask 077
+    printf 'WEBUI_SECRET_KEY=%s\n' "$(openssl rand -hex 32)" >> "${ENV_FILE}"
+    chmod 600 "${ENV_FILE}"
+    chown root:root "${ENV_FILE}"
+    echo "WEBUI_SECRET_KEY generated successfully."
+fi
+
+if [ ! -x /opt/start-open-webui.sh ]; then
+    echo "ERROR: /opt/start-open-webui.sh is missing or not executable." >&2
+    exit 1
+fi
+
+echo "Starting Open WebUI with droplet-specific environment..."
+/opt/start-open-webui.sh
