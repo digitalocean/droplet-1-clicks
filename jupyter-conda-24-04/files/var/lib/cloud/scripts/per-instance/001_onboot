@@ -23,7 +23,6 @@ EOM
 systemctl enable jupyter-notebook
 systemctl start jupyter-notebook
 
-systemctl stop apache2
 systemctl start caddy
 
 # Remove the ssh force logout command
