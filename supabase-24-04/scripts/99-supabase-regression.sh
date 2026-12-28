@@ -1,5 +1,6 @@
 #!/bin/bash
-# Build-time checks for Supabase CVE-2026-123007 mitigation.
+# Build-time checks for Supabase CVE-2026-123007 + MP-9240 localhost publishes
+# + MP-9247 / MP-9297 DOCKER-USER.
 set -euo pipefail
 
 : "${application_version:?application_version must be set}"
@@ -10,9 +11,12 @@ SUPABASE_DIR=$(cd "${SCRIPT_DIR}/.." && pwd)
 COMPOSE_DIR="/srv/supabase/supabase/docker"
 ENV_FILE="${COMPOSE_DIR}/.env"
 COMPOSE_FILE="${COMPOSE_DIR}/docker-compose.yml"
+PORTS_OVERRIDE="${COMPOSE_DIR}/docker-compose.override.yml"
+COMPOSE_ARGS=(-f docker-compose.yml -f docker-compose.override.yml)
 
 DEFAULT_SSL_TEMPLATE="/var/supabase/supabase_ssl"
 DEFAULT_MITIGATE="/var/lib/digitalocean/mitigate-nginx2root.sh"
+DEFAULT_PORTS_SRC="/var/lib/digitalocean/docker-compose.do-ports.yml"
 DEFAULT_ALPN="/var/lib/digitalocean/nginx2root-alpn-check.sh"
 DEFAULT_ONBOOT="/var/lib/cloud/scripts/per-instance/001_onboot"
 DEFAULT_NGX="/etc/nginx/sites-available/supabase"
@@ -33,6 +37,7 @@ resolve_file() {
 
 SSL_TEMPLATE=$(resolve_file "${DEFAULT_SSL_TEMPLATE}" "${SUPABASE_DIR}/files/var/supabase/supabase_ssl")
 MITIGATE=$(resolve_file "${DEFAULT_MITIGATE}" "${SUPABASE_DIR}/files/var/lib/digitalocean/mitigate-nginx2root.sh")
+PORTS_SRC=$(resolve_file "${DEFAULT_PORTS_SRC}" "${SUPABASE_DIR}/files/var/lib/digitalocean/docker-compose.do-ports.yml")
 ALPN_LIB=$(resolve_file "${DEFAULT_ALPN}" "${SUPABASE_DIR}/../common/files/var/lib/digitalocean/nginx2root-alpn-check.sh")
 ONBOOT=$(resolve_file "${DEFAULT_ONBOOT}" "${SUPABASE_DIR}/files/var/lib/cloud/scripts/per-instance/001_onboot")
 NGX_SITE=$(resolve_file "${DEFAULT_NGX}" "${SUPABASE_DIR}/files/etc/nginx/sites-available/supabase")
@@ -60,9 +65,118 @@ if [ ! -d /srv/supabase/supabase/.git ]; then
   exit 1
 fi
 
+if [ ! -f "${PORTS_OVERRIDE}" ]; then
+  echo "regression: missing ${PORTS_OVERRIDE} (011-supabase.sh should install it)" >&2
+  exit 1
+fi
+
+if [ ! -f "${PORTS_SRC}" ]; then
+  echo "regression: missing packaged ports override source ${PORTS_SRC}" >&2
+  exit 1
+fi
+
 checked_out=$(git -C /srv/supabase/supabase describe --tags --exact-match 2>/dev/null || true)
 if [ "${checked_out}" != "${application_version}" ]; then
   echo "regression: checked out ${checked_out:-unknown} != application_version ${application_version}" >&2
+  exit 1
+fi
+
+# MP-9240: override must force localhost publishes (not append 0.0.0.0).
+if ! grep -q 'ports: !override' "${PORTS_OVERRIDE}"; then
+  echo "regression: ${PORTS_OVERRIDE} must use ports: !override" >&2
+  exit 1
+fi
+if ! grep -q '127\.0\.0\.1:\${KONG_HTTP_PORT' "${PORTS_OVERRIDE}"; then
+  echo "regression: ${PORTS_OVERRIDE} must bind Kong HTTP to 127.0.0.1" >&2
+  exit 1
+fi
+if ! grep -q '127\.0\.0\.1:\${KONG_HTTPS_PORT' "${PORTS_OVERRIDE}"; then
+  echo "regression: ${PORTS_OVERRIDE} must bind Kong HTTPS to 127.0.0.1" >&2
+  exit 1
+fi
+# Session pooler host port must be fixed 5432 (not ${POSTGRES_PORT}) so DBaaS
+# rewriting POSTGRES_PORT to the Managed DB port does not break the publish.
+if ! grep -qE '127\.0\.0\.1:5432:5432' "${PORTS_OVERRIDE}"; then
+  echo "regression: ${PORTS_OVERRIDE} must bind pooler session port 127.0.0.1:5432:5432" >&2
+  exit 1
+fi
+if grep -q '127\.0\.0\.1:\${POSTGRES_PORT' "${PORTS_OVERRIDE}"; then
+  echo "regression: ${PORTS_OVERRIDE} must not use \${POSTGRES_PORT} for pooler host bind (breaks DBaaS)" >&2
+  exit 1
+fi
+if ! grep -q '127\.0\.0\.1:\${POOLER_PROXY_PORT_TRANSACTION' "${PORTS_OVERRIDE}"; then
+  echo "regression: ${PORTS_OVERRIDE} must bind pooler transaction port to 127.0.0.1" >&2
+  exit 1
+fi
+if ! grep -q 'docker-compose.override.yml' "${ONBOOT}"; then
+  echo "regression: 001_onboot must apply docker-compose.override.yml" >&2
+  exit 1
+fi
+if ! grep -q 'docker-compose.override.yml' "${MITIGATE}"; then
+  echo "regression: mitigate-nginx2root.sh must apply docker-compose.override.yml when recreating Kong" >&2
+  exit 1
+fi
+# Trusted Sources pre-rewire failure must still start local Compose (avoid lasting nginx 502).
+if ! grep -qE "grep -qE '\\^  db:'" "${ONBOOT}"; then
+  echo "regression: 001_onboot must gate post-DBaaS-failure Compose on local db still present" >&2
+  exit 1
+fi
+if ! grep -q 'wait_for_kong_http' "${ONBOOT}"; then
+  echo "regression: 001_onboot must wait for Kong on loopback before ALPN" >&2
+  exit 1
+fi
+# Kong unreachable must fail hard (no soft exit 0 skipping ALPN).
+if grep -n 'wait_for_kong_http' -A25 "${ONBOOT}" | grep -q 'exit 0'; then
+  echo "regression: 001_onboot must not soft-exit 0 when Kong is unreachable (ALPN must gate first boot)" >&2
+  exit 1
+fi
+# DBaaS recovery must force-recreate so running Studio/meta pick up rewritten POSTGRES_*.
+SETUP_DBAAS=$(resolve_file "/var/lib/digitalocean/setup-dbaas.sh" \
+  "${SUPABASE_DIR}/files/var/lib/digitalocean/setup-dbaas.sh")
+if ! grep -q 'up -d --force-recreate' "${MOTD}"; then
+  echo "regression: MOTD DBaaS recovery must use docker compose … up -d --force-recreate" >&2
+  exit 1
+fi
+if ! grep -q 'up -d --force-recreate' "${ONBOOT}"; then
+  echo "regression: 001_onboot DBaaS recovery hint must use up -d --force-recreate" >&2
+  exit 1
+fi
+if ! grep -q 'up -d --force-recreate' "${SETUP_DBAAS}"; then
+  echo "regression: setup-dbaas.sh recovery hint must use up -d --force-recreate" >&2
+  exit 1
+fi
+# Studio Table Editor on Managed PG (avoids Zod formattedError / Failed to load schemas).
+if ! grep -q 'POSTGRES_DB:.*sslmode' "${SETUP_DBAAS}"; then
+  echo "regression: setup-dbaas.sh must set Studio POSTGRES_DB with sslmode=require for Managed PG" >&2
+  exit 1
+fi
+if ! grep -q 'POSTGRES_USER_READ_WRITE: supabase_admin' "${SETUP_DBAAS}"; then
+  echo "regression: setup-dbaas.sh must set Studio POSTGRES_USER_READ_WRITE=supabase_admin" >&2
+  exit 1
+fi
+if ! grep -q 'STUDIO_POSTGRES_PASSWORD_URI' "${SETUP_DBAAS}"; then
+  echo "regression: setup-dbaas.sh must URI-encode Studio password via STUDIO_POSTGRES_PASSWORD_URI" >&2
+  exit 1
+fi
+if ! grep -q 'PG_META_DB_USER: supabase_admin' "${SETUP_DBAAS}"; then
+  echo "regression: setup-dbaas.sh must set meta PG_META_DB_USER=supabase_admin" >&2
+  exit 1
+fi
+if ! grep -q 'PG_META_DB_SSL_MODE: require' "${SETUP_DBAAS}"; then
+  echo "regression: setup-dbaas.sh must set meta PG_META_DB_SSL_MODE=require" >&2
+  exit 1
+fi
+# MP-9247 / MP-9297: DOCKER-USER installed; MOTD documents loopback + filtering.
+if ! grep -q 'DOCKER-USER' "${MOTD}"; then
+  echo "regression: MOTD must mention DOCKER-USER (MP-9247)" >&2
+  exit 1
+fi
+if [ ! -f /etc/ufw/after.rules ]; then
+  echo "regression: missing /etc/ufw/after.rules" >&2
+  exit 1
+fi
+if ! grep -q '^# BEGIN UFW AND DOCKER$' /etc/ufw/after.rules; then
+  echo "regression: /etc/ufw/after.rules missing DOCKER-USER block (014-ufw-supabase.sh should install it)" >&2
   exit 1
 fi
 
@@ -92,6 +206,21 @@ fi
 
 if nginx_site_listens_with_http2 "${NGX_SITE}"; then
   echo "regression: default nginx site must not use listen … http2 (pre-domain)" >&2
+  exit 1
+fi
+
+# MP-9240: Kong is published on 127.0.0.1 only; nginx must not use "localhost"
+# (often ::1) or Studio returns 502.
+if ! grep -qE 'server[[:space:]]+127\.0\.0\.1:8000' "${NGX_SITE}"; then
+  echo "regression: ${NGX_SITE} upstream must proxy to 127.0.0.1:8000 (not localhost)" >&2
+  exit 1
+fi
+if grep -qE 'server[[:space:]]+localhost:8000' "${NGX_SITE}" "${SSL_TEMPLATE}"; then
+  echo "regression: nginx upstream must not use localhost:8000 (IPv6 ::1 → 502 with MP-9240)" >&2
+  exit 1
+fi
+if ! grep -qE 'server[[:space:]]+127\.0\.0\.1:8000' "${SSL_TEMPLATE}"; then
+  echo "regression: ${SSL_TEMPLATE} upstream must proxy to 127.0.0.1:8000 (not localhost)" >&2
   exit 1
 fi
 
@@ -125,15 +254,48 @@ else
   exit 1
 fi
 
+# MP-9297 bake-time smoke: intended ports resolve to 127.0.0.1 (undeclared -p blocked by DOCKER-USER).
+verify_localhost_publishes() {
+  local json
+  cd "${COMPOSE_DIR}"
+  echo "regression: verifying Kong/Supavisor publishes are loopback-only..."
+  if ! command -v jq >/dev/null 2>&1; then
+    echo "regression: jq required to validate compose port host_ip" >&2
+    return 1
+  fi
+  if ! json=$(docker compose "${COMPOSE_ARGS[@]}" config --format json); then
+    echo "regression: docker compose config failed with ${COMPOSE_ARGS[*]}" >&2
+    return 1
+  fi
+  if ! jq -e '
+    def ports_ok($svc; $targets):
+      (.services[$svc].ports // []) as $p
+      | ($p | length) >= ($targets | length)
+      and all($p[]; ((.host_ip // "0.0.0.0") == "127.0.0.1"))
+      and (($p | map(.target | tonumber) | unique | sort) == ($targets | sort));
+    ports_ok("kong"; [8000, 8443])
+    and ports_ok("supavisor"; [5432, 6543])
+  ' <<<"${json}" >/dev/null; then
+    echo "regression: Kong/Supavisor must publish only on host_ip 127.0.0.1 for 8000/8443/5432/6543" >&2
+    jq -r '
+      .services.kong.ports // [],
+      .services.supavisor.ports // []
+      | .[]
+      | "\(.host_ip // "0.0.0.0"):\(.published // "")->\(.target)"
+    ' <<<"${json}" >&2 || true
+    return 1
+  fi
+}
+
 verify_kong_listen_in_container() {
   local out
   cd "${COMPOSE_DIR}"
   echo "regression: verifying KONG_*_LISTEN reaches kong container..."
-  if ! docker compose pull kong; then
+  if ! docker compose "${COMPOSE_ARGS[@]}" pull kong; then
     echo "regression: docker compose pull kong failed" >&2
     return 1
   fi
-  out=$(docker compose run --rm --no-deps --entrypoint /bin/sh kong -c \
+  out=$(docker compose "${COMPOSE_ARGS[@]}" run --rm --no-deps --entrypoint /bin/sh kong -c \
     'printf "PROXY=%s\nADMIN=%s\n" "$KONG_PROXY_LISTEN" "$KONG_ADMIN_LISTEN"')
   if ! grep -q '^PROXY=0\.0\.0\.0:8000' <<<"${out}"; then
     echo "regression: KONG_PROXY_LISTEN not injected into kong container (got: ${out})" >&2
@@ -145,6 +307,7 @@ verify_kong_listen_in_container() {
   fi
 }
 
+verify_localhost_publishes
 verify_kong_listen_in_container
 
 if docker ps --format '{{.Names}}' | grep -qx supabase-kong; then
@@ -155,4 +318,4 @@ else
   echo "regression: supabase-kong not running; compose env injection verified (ALPN checked on first boot)"
 fi
 
-echo "supabase-24-04 regression checks ok (${application_version}, CVE-2026-123007 mitigation)"
+echo "supabase-24-04 regression checks ok (${application_version}, CVE-2026-123007 + MP-9240 + MP-9247)"

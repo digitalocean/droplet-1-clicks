@@ -25,6 +25,16 @@ chmod +x /var/supabase/supabase-setup.sh \
   /var/lib/cloud/scripts/per-instance/001_onboot \
   /etc/update-motd.d/99-one-click
 
+# MP-9240: localhost-only publish for Kong + Supavisor (UFW bypass via Docker).
+# Install as docker-compose.override.yml so bare `docker compose up` auto-loads it.
+PORTS_OVERRIDE_SRC="/var/lib/digitalocean/docker-compose.do-ports.yml"
+PORTS_OVERRIDE_DST="/srv/supabase/supabase/docker/docker-compose.override.yml"
+if [ ! -f "${PORTS_OVERRIDE_SRC}" ]; then
+  echo "ERROR: missing ${PORTS_OVERRIDE_SRC}" >&2
+  exit 1
+fi
+cp -f "${PORTS_OVERRIDE_SRC}" "${PORTS_OVERRIDE_DST}"
+
 # CVE-2026-123007: Kong inside the stack must not advertise HTTP/2 on TLS listeners.
 /var/lib/digitalocean/mitigate-nginx2root.sh /srv/supabase/supabase/docker
 
