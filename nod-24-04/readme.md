@@ -20,7 +20,7 @@ nod-24-04/
 
 ## How it works
 
-1. **Packer** installs Docker Engine 25+, Caddy, clones `nod-v${application_version}`, and pre-builds Compose images.
+1. **Packer** installs Docker Engine 25+, Caddy, clones `nod-v${application_version}`, patches the workspace image for PyPI `brotli>=1.2.1` (MP-9318 / CVE-2026-111497), and pre-builds Compose images.
 2. **First boot** runs Nod's `setup.sh` to create unique `NOD_AUTH_TOKEN`, `NOD_VAULT_KEY`, and `NOD_POSTGRES_PASSWORD`, sets `NOD_PUBLIC_URL` to `https://<droplet-ip>`, configures Caddy shortlived TLS, optionally applies DigitalOcean Serverless Inference from `MODEL_ACCESS_KEY`, and starts the stack.
 3. Users open the HTTPS URL and paste the access token from the MOTD.
 

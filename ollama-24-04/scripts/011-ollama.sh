@@ -18,6 +18,10 @@ conda create -p "\${UI_ENV}" python=3.11 --yes
 conda run -p "\${UI_ENV}" pip install --upgrade pip
 conda run -p "\${UI_ENV}" pip install "open-webui==${OPEN_WEBUI_VERSION}"
 
+# MP-9318 / CVE-2026-111497: open-webui 0.10.x pins brotli==1.2.0; force >=1.2.1.
+conda run -p "\${UI_ENV}" pip install --upgrade 'brotli>=1.2.1'
+conda run -p "\${UI_ENV}" python -c "import importlib.metadata as m; v=tuple(int(x) for x in m.version('brotli').split('.')[:3]); assert v >= (1, 2, 1), v; print('brotli', m.version('brotli'), 'ok')"
+
 test -x "\${OPEN_WEBUI_BIN}" || {
   echo "ERROR: open-webui binary not found at \${OPEN_WEBUI_BIN}" >&2
   exit 1

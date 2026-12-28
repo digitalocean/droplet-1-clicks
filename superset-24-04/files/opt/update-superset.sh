@@ -9,8 +9,9 @@
 #   /opt/update-superset.sh --rollback   # reinstall previous version
 #
 # Marketplace images ship a digest-pinned 6.1.0 build. This helper moves the
-# Droplet to apache/superset:<version>, reinstalls psycopg2-binary and
-# Flask-Caching, runs metadata migrations, and restarts the service.
+# Droplet to apache/superset:<version>, reinstalls psycopg2-binary,
+# Flask-Caching, and brotli>=1.2.1 (MP-9318 / CVE-2026-111497), runs metadata
+# migrations, and restarts the service.
 
 set -euo pipefail
 
@@ -135,10 +136,12 @@ FROM apache/superset:${version}
 USER root
 
 # Lean official images omit a Postgres driver; Flask-Caching is required at runtime.
+# brotli>=1.2.1 remediates CVE-2026-111497 (MP-9318).
 RUN . /app/.venv/bin/activate && \\
     uv pip install --no-cache \\
       "psycopg2-binary" \\
-      "Flask-Caching"
+      "Flask-Caching" \\
+      "brotli>=1.2.1"
 
 USER superset
 

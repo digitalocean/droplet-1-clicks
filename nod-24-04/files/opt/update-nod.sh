@@ -41,9 +41,18 @@ cp -a "${TMP_ENV}" "${ENV_FILE}"
 chmod 600 "${ENV_FILE}"
 rm -f "${TMP_ENV}"
 
+# Re-apply after checkout: upstream may still pin brotli==1.2.0 (MP-9318).
+if [ -x /opt/patch-nod-workspace-brotli.sh ]; then
+  NOD_DIR="${NOD_DIR}" /opt/patch-nod-workspace-brotli.sh
+fi
+
 echo "Rebuilding Nod images..."
 cd "${SELF_HOST_DIR}"
 docker compose --file compose.yaml --env-file .env build
+
+docker run --rm --entrypoint /opt/yt-dlp/bin/python \
+  "nod-workspace:${NOD_IMAGE_TAG:-local}" \
+  -c "import importlib.metadata as m; v=tuple(int(x) for x in m.version('brotli').split('.')[:3]); assert v >= (1, 2, 1), v; print('nod-workspace brotli', m.version('brotli'), 'ok')"
 
 echo "Starting updated stack..."
 /opt/restart-nod.sh

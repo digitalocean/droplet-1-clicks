@@ -74,6 +74,10 @@ if [ -d "${NOD_DIR}/.git" ]; then
 fi
 git clone --depth 1 --branch "${NOD_TAG}" https://github.com/n8n-io/nod.git "${NOD_DIR}"
 
+# MP-9318 / CVE-2026-111497: bump PyPI brotli in the yt-dlp workspace venv.
+chmod +x /opt/patch-nod-workspace-brotli.sh
+NOD_DIR="${NOD_DIR}" /opt/patch-nod-workspace-brotli.sh
+
 # Temporary .env so compose can validate/build; secrets are regenerated on first boot.
 (
   cd "${SELF_HOST_DIR}"
@@ -84,6 +88,11 @@ git clone --depth 1 --branch "${NOD_TAG}" https://github.com/n8n-io/nod.git "${N
   # Drop packer-time secrets so every droplet gets unique keys via onboot.
   rm -f .env
 )
+
+# Verify the workspace image ships a fixed PyPI brotli (ticket evidence path).
+docker run --rm --entrypoint /opt/yt-dlp/bin/python \
+  "nod-workspace:${NOD_IMAGE_TAG:-local}" \
+  -c "import importlib.metadata as m; v=tuple(int(x) for x in m.version('brotli').split('.')[:3]); assert v >= (1, 2, 1), v; print('nod-workspace brotli', m.version('brotli'), 'ok')"
 
 systemctl enable fail2ban
 systemctl restart fail2ban
@@ -97,6 +106,7 @@ chmod +x /opt/update-nod.sh
 chmod +x /opt/setup-nod-domain.sh
 chmod +x /opt/nod-compose.sh
 chmod +x /opt/apply-inference-from-env.sh
+chmod +x /opt/patch-nod-workspace-brotli.sh
 chmod +x /etc/setup_wizard.sh
 chmod +x /etc/update-motd.d/99-one-click
 chmod +x /var/lib/cloud/scripts/per-instance/001_onboot

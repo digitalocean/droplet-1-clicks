@@ -108,9 +108,11 @@ docker run --rm --entrypoint python3 "$IMAGE_REF" -c \
   'import flask_caching, psycopg2, importlib.metadata as m
 fc = m.version("Flask-Caching")
 pg = m.version("psycopg2-binary")
+br = m.version("brotli")
 assert fc == "2.3.1", fc
 assert pg == "2.9.9", pg
-print("pins ok", fc, pg)'
+assert tuple(int(x) for x in br.split(".")[:3]) >= (1, 2, 1), br
+print("pins ok", fc, pg, "brotli", br)'
 
 BUILD_SECRET="$(openssl rand -hex 32)"
 docker run --rm \

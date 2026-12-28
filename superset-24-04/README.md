@@ -4,7 +4,7 @@ Packer builder for an Ubuntu 24.04 DigitalOcean Marketplace image that runs Apac
 
 ## Overview
 
-Superset runs from a local Docker image. The Dockerfile starts from the official `apache/superset` 6.1.0 linux/amd64 image, pinned by digest, and installs `Flask-Caching==2.3.1` and `psycopg2-binary==2.9.9`. The container listens on `127.0.0.1:8088`. Caddy publishes HTTPS with a Let's Encrypt short-lived certificate.
+Superset runs from a local Docker image. The Dockerfile starts from the official `apache/superset` 6.1.0 linux/amd64 image, pinned by digest, and installs `Flask-Caching==2.3.1`, `psycopg2-binary==2.9.9`, and `brotli==1.2.1` (MP-9318 / CVE-2026-111497). The container listens on `127.0.0.1:8088`. Caddy publishes HTTPS with a Let's Encrypt short-lived certificate.
 
 Metadata starts on local PostgreSQL 16 (database `superset`). When `/root/.digitalocean_dbaas_credentials` contains `db_protocol="postgresql"`, first boot waits up to 10 minutes and, after setup succeeds, points `SUPERSET__SQLALCHEMY_DATABASE_URI` at that cluster. Analytics databases are not pre-provisioned; users add them in the Superset UI.
 

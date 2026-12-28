@@ -10,10 +10,12 @@ USER root
 # Superset 6.1.0 pins Flask-Caching in requirements/base.txt and psycopg2-binary
 # in the postgres extra. The published lean image does not include a database
 # driver. Install these exact wheels and do not resolve newer dependencies.
+# MP-9318 / CVE-2026-111497: upstream image ships PyPI brotli 1.2.0; bump to 1.2.1+.
 RUN . /app/.venv/bin/activate && \
     uv pip install --no-cache --no-deps \
       "Flask-Caching==2.3.1" \
-      "psycopg2-binary==2.9.9"
+      "psycopg2-binary==2.9.9" \
+      "brotli==1.2.1"
 
 USER superset
 

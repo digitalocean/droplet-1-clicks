@@ -32,7 +32,7 @@ Nod's self-host stack recommends **2 vCPU, 8 GB RAM, and 50 GB disk** as a start
 ## Included System Components
 
 - **Ubuntu 24.04 LTS**
-- **Nod** `0.10.16` (pinned `nod-v0.10.16` git tag; Docker self-host stack)
+- **Nod** `0.10.16` (pinned `nod-v0.10.16` git tag; Docker self-host stack; workspace `/opt/yt-dlp` ships PyPI `brotli>=1.2.1` for CVE-2026-111497 / MP-9318)
 - **Docker Engine** 25+ with Compose v2
 - **Caddy** reverse proxy (ports 80/443 → localhost:4310)
 - **PostgreSQL 17** (inside Compose)
