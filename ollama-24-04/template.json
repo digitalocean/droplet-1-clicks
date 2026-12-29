@@ -6,7 +6,7 @@
     "application_name": "Ollama",
     "anaconda_version": "2024.06-1",
     "application_version": "0.40.26",
-    "open_webui_version": "0.10.2",
+    "open_webui_version": "0.14.3",
     "model_name": "tinyllama"
   },
   "builders": [
