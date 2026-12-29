@@ -51,7 +51,16 @@ It runs on this Droplet with the model you choose, and asks before it acts.
 
 ⬆️ Update Nod:
   Latest release tag: sudo /opt/update-nod.sh
-  Specific tag:       sudo /opt/update-nod.sh nod-v0.7.2
+  Specific tag:       sudo /opt/update-nod.sh nod-v0.10.16
+
+🔒 Firewall (UFW):
+  Open: 22 (SSH, rate-limited), 80 (HTTP), 443 (HTTPS via host Caddy).
+  Nod binds to 127.0.0.1:4310; only Caddy is public.
+  Docker-published ports (-p / compose ports:) are filtered via DOCKER-USER.
+  Extra publishes need:
+    ufw route allow proto tcp from any to any port <container-port>
+  Or bind to localhost only:
+    docker run -p 127.0.0.1:<host-port>:<container-port> ...
 
 🔒 Custom domain (HTTPS):
   HTTPS is already enabled on this droplet IP (shortlived TLS via Caddy).

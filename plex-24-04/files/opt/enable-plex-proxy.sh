@@ -60,6 +60,11 @@ PUBLIC_IP="$(/opt/plex-get-public-ip.sh)"
 # Publish Plex on all interfaces for remote access / clients
 sed -i 's|"127.0.0.1:32400:32400/tcp"|"32400:32400/tcp"|g' "${COMPOSE}"
 
+# Open UFW for public 32400 only after claim (INPUT + DOCKER-USER route allow)
+ufw allow 32400/tcp comment 'Plex'
+ufw route allow proto tcp from any to any port 32400 comment 'Plex'
+ufw reload
+
 # Activate shortlived TLS reverse proxy for this Droplet IP
 sed "s/PLACEHOLDER_DOMAIN/${PUBLIC_IP}/" /etc/caddy/Caddyfile.tmp > /etc/caddy/Caddyfile
 

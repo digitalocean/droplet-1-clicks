@@ -24,6 +24,13 @@ on the channels you already use (WhatsApp, Telegram, Slack, Discord, and more).
   First login: Control UI pairing runs automatically (or: sudo /opt/openclaw-control-ui-pairing.sh)
   Stuck on "pairing required"? sudo /opt/openclaw-approve-ui-pairing.sh
 
+To keep this Droplet secure, the UFW firewall is enabled.
+All ports are BLOCKED except 22 (SSH), 80 (HTTP), and 443 (HTTPS).
+Gateway listens on 127.0.0.1:18789 (not public).
+Docker-published ports are filtered via DOCKER-USER; extra -p / compose
+publishes need ufw route allow on the *container* port (or bind
+127.0.0.1:<host>:<container> / use a Cloud Firewall).
+
 💾 Droplet size: use at least 4 GB RAM / 2 vCPU (8 GB recommended).
   If the Control UI or TUI freezes the console, resize the Droplet in the
   DigitalOcean control panel, then reboot. A 2 GB swap file is enabled on
