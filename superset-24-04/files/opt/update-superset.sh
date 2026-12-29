@@ -8,9 +8,10 @@
 #   /opt/update-superset.sh --list       # print recent stable tags and exit
 #   /opt/update-superset.sh --rollback   # reinstall previous version
 #
-# Marketplace images ship a digest-pinned 6.1.0 build. This helper moves the
-# Droplet to apache/superset:<version>, reinstalls psycopg2-binary and
-# Flask-Caching, runs metadata migrations, and restarts the service.
+# Marketplace images ship a digest-pinned build for Packer's application_version.
+# This helper moves the Droplet to apache/superset:<version>, reinstalls
+# psycopg2-binary and Flask-Caching, runs metadata migrations, and restarts
+# the service.
 
 set -euo pipefail
 
@@ -127,14 +128,46 @@ resolve_target() {
   printf '%s' "$target"
 }
 
+# Prefer Packer-aligned exact pins from GitHub. If GitHub is unreachable,
+# fall back to unpinned install (previous droplet-upgrade behavior).
 write_update_dockerfile() {
   local version="$1" out="$2"
+  local flask_caching_ver psycopg2_ver
+  local -a pins
+
+  if pins_out="$(resolve_python_dep_pins "$version" 2>/tmp/superset-dep-pins.err)"; then
+    mapfile -t pins <<<"$pins_out"
+    flask_caching_ver="${pins[0]}"
+    psycopg2_ver="${pins[1]}"
+    cat >"$out" <<EOF
+FROM apache/superset:${version}
+
+USER root
+
+# Lean official images omit a Postgres driver. Pins from
+# apache/superset@${version} (shared resolve_python_dep_pins in lib.sh).
+RUN . /app/.venv/bin/activate && \\
+    uv pip install --no-cache --no-deps \\
+      "Flask-Caching==${flask_caching_ver}" \\
+      "psycopg2-binary==${psycopg2_ver}"
+
+USER superset
+
+CMD ["/app/docker/entrypoints/run-server.sh"]
+EOF
+    return 0
+  fi
+
+  echo "Warning: could not resolve python dep pins from GitHub; installing unpinned Flask-Caching and psycopg2-binary." >&2
+  if [[ -s /tmp/superset-dep-pins.err ]]; then
+    cat /tmp/superset-dep-pins.err >&2 || true
+  fi
   cat >"$out" <<EOF
 FROM apache/superset:${version}
 
 USER root
 
-# Lean official images omit a Postgres driver; Flask-Caching is required at runtime.
+# Fallback when GitHub pin resolve fails: allow uv to pick compatible wheels.
 RUN . /app/.venv/bin/activate && \\
     uv pip install --no-cache \\
       "psycopg2-binary" \\
