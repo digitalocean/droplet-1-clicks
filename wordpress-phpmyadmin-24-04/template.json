@@ -2,9 +2,10 @@
   "variables": {
     "do_api_token": "{{env `DIGITALOCEAN_API_TOKEN`}}",
     "image_name": "wordpress-phpmyadmin-24-04-snapshot-{{timestamp}}",
-    "apt_packages": "expect fail2ban mysql-server php8.3-fpm php8.3 php8.3-apcu php8.3-bz2 php8.3-curl php8.3-gd php8.3-gmp php8.3-intl php8.3-mbstring php8.3-mysql php8.3-pspell php8.3-soap php8.3-tidy php8.3-xml php8.3-xmlrpc php8.3-xsl php8.3-zip postfix software-properties-common unzip",
+    "apt_packages": "fail2ban mysql-server php8.3-fpm php8.3 php8.3-apcu php8.3-bz2 php8.3-curl php8.3-gd php8.3-gmp php8.3-intl php8.3-mbstring php8.3-mysql php8.3-pspell php8.3-soap php8.3-tidy php8.3-xml php8.3-xmlrpc php8.3-xsl php8.3-zip postfix software-properties-common unzip",
     "application_name": "WordPress + phpMyAdmin",
-    "application_version": ""
+    "application_version": "",
+    "phpmyadmin_version": "5.2.3"
   },
   "sensitive-variables": ["do_api_token"],
   "builders": [
@@ -12,7 +13,7 @@
       "type": "digitalocean",
       "api_token": "{{user `do_api_token`}}",
       "image": "ubuntu-24-04-x64",
-      "region": "nyc3",
+      "region": "ams3",
       "size": "s-1vcpu-2gb",
       "ssh_username": "root",
       "snapshot_name": "{{user `image_name`}}"
@@ -69,12 +70,9 @@
         "LC_CTYPE=en_US.UTF-8"
       ],
       "inline": [
-        "add-apt-repository -y ppa:ondrej/php",
-        "wget -c https://dev.mysql.com/get/mysql-apt-config_0.8.36-1_all.deb",
-        "dpkg -i mysql-apt-config_0.8.36-1_all.deb",
-        "echo 'deb [arch=amd64 trusted=yes] http://repo.mysql.com/apt/ubuntu/ noble mysql-apt-config mysql-8.4' | sudo tee /etc/apt/sources.list.d/mysql.list",
         "apt -qqy update",
         "apt -qqy -o Dpkg::Options::='--force-confdef' -o Dpkg::Options::='--force-confold' full-upgrade",
+        "add-apt-repository -y ppa:ondrej/php",
         "apt -qqy -o Dpkg::Options::='--force-confdef' -o Dpkg::Options::='--force-confold' install {{user `apt_packages`}}",
         "apt-get -qqy clean"
       ]
@@ -84,6 +82,7 @@
       "environment_vars": [
         "application_name={{user `application_name`}}",
         "application_version={{user `application_version`}}",
+        "phpmyadmin_version={{user `phpmyadmin_version`}}",
         "DEBIAN_FRONTEND=noninteractive",
         "LC_ALL=C",
         "LANG=en_US.UTF-8",
@@ -97,7 +96,8 @@
         "common/scripts/014-ufw-http.sh",
         "common/scripts/018-force-ssh-logout.sh",
         "wordpress-phpmyadmin-24-04/scripts/020-application-tag.sh",
-        "common/scripts/900-cleanup.sh"
+        "common/scripts/900-cleanup.sh",
+        "wordpress-phpmyadmin-24-04/scripts/901-cleanup-landscape.sh"
       ]
     }
   ]

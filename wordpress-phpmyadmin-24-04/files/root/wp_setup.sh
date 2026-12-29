@@ -68,10 +68,12 @@ dbaas_host="${host}"
 dbaas_port="${port}"
 dbaas_database="${database}"
 EOM
+  chmod 600 /root/.digitalocean_password
 
-  # wait for db to become available
+  # wait for db to become available (Managed MySQL requires SSL)
   echo -e "\nWaiting for your database to become available (this may take a few minutes)"
-  while ! mysqladmin ping -h "$host" -P "$port" --silent; do
+  while ! mysql -h "$host" -P "$port" -u "$username" -p"${password}" \
+      --ssl-mode=REQUIRED -e "SELECT 1" >/dev/null 2>&1; do
       printf .
       sleep 2
   done
