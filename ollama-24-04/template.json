@@ -2,11 +2,11 @@
   "variables": {
     "do_api_token": "{{env `DIGITALOCEAN_API_TOKEN`}}",
     "image_name": "ollama-24-04-snapshot-{{timestamp}}",
-    "apt_packages": "fail2ban jq libgl1 libglx-mesa0 ffmpeg libsm6 libxext6 build-essential git-all debian-keyring debian-archive-keyring apt-transport-https curl",
+    "apt_packages": "fail2ban jq libgl1 libglx-mesa0 ffmpeg libsm6 libxext6 build-essential git debian-keyring debian-archive-keyring apt-transport-https curl",
     "application_name": "Ollama",
     "anaconda_version": "2024.06-1",
-    "application_version": "0.31.2",
-    "open_webui_version": "0.10.2",
+    "application_version": "0.40.26",
+    "open_webui_version": "0.14.3",
     "model_name": "tinyllama"
   },
   "builders": [
