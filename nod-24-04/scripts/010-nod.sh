@@ -1,18 +1,14 @@
 #!/bin/bash
 set -euo pipefail
 
-APP_VERSION="${application_version:-0.7.2}"
+APP_VERSION="${application_version:-0.10.16}"
 NOD_TAG="nod-v${APP_VERSION}"
 NOD_DIR="/opt/nod"
 SELF_HOST_DIR="${NOD_DIR}/deployment/self-host"
 
-# Open HTTP/HTTPS for Caddy; limit SSH.
-ufw allow 80/tcp comment 'HTTP'
-ufw allow 443/tcp comment 'HTTPS'
-ufw limit ssh/tcp
-ufw --force enable
-
 # Install Docker Engine 25+ with Compose v2 (Nod requires API >= 1.44).
+# Install Docker before DOCKER-USER/UFW so after.rules apply with dockerd up
+# (same order as docker-24-04: 010-docker then 014-ufw-docker).
 install -m 0755 -d /etc/apt/keyrings
 curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
 chmod a+r /etc/apt/keyrings/docker.asc
@@ -40,6 +36,26 @@ EOF
 systemctl enable docker
 systemctl restart docker
 
+# DOCKER-USER so published ports honor UFW (MP-9247 / MP-9291).
+# Host Caddy serves 80/443 (INPUT allows). Nod publishes only 127.0.0.1:4310 —
+# no ufw route allow for intended public ports. Extra -p publishes stay blocked
+# unless the customer adds a route allow or binds to loopback.
+if [ -x /var/lib/digitalocean/install-ufw-docker-user.sh ]; then
+  /var/lib/digitalocean/install-ufw-docker-user.sh
+elif [ -f /var/lib/digitalocean/install-ufw-docker-user.sh ]; then
+  sh /var/lib/digitalocean/install-ufw-docker-user.sh
+else
+  echo "ERROR: missing /var/lib/digitalocean/install-ufw-docker-user.sh" >&2
+  exit 1
+fi
+
+# Open HTTP/HTTPS for host Caddy; limit SSH.
+ufw allow 80/tcp comment 'HTTP'
+ufw allow 443/tcp comment 'HTTPS'
+ufw limit ssh/tcp
+ufw --force enable
+ufw reload
+
 # Install Caddy for shortlived IP TLS (Marketplace pattern).
 curl -1sLf "https://dl.cloudsmith.io/public/caddy/stable/gpg.key" \
   | gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
@@ -63,7 +79,8 @@ git clone --depth 1 --branch "${NOD_TAG}" https://github.com/n8n-io/nod.git "${N
   cd "${SELF_HOST_DIR}"
   unset NOD_AUTH_TOKEN NOD_VAULT_KEY NOD_POSTGRES_PASSWORD || true
   COMPOSE_PROJECT_NAME="nod-image-build" sh setup.sh
-  docker compose --file compose.yaml --env-file .env build
+  # Pre-build all images during Packer (BuildKit; 0.10+ stack).
+  DOCKER_BUILDKIT=1 docker compose --file compose.yaml --env-file .env build
   # Drop packer-time secrets so every droplet gets unique keys via onboot.
   rm -f .env
 )

@@ -1,0 +1,23 @@
+[Unit]
+Description=Temporal docker compose stack
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/srv/temporal
+Environment=TEMPORAL_TLS_CERTS_DIR=/etc/temporal/config/certs
+Environment=TEMPORAL_TLS_KEYS_DIR=/etc/temporal/config/keys
+Environment=TEMPORAL_LOCAL_CERT_DIR=/srv/temporal/certs/public
+Environment=TEMPORAL_LOCAL_KEY_DIR=/srv/temporal/certs/private
+ExecStart=/srv/temporal/start-temporal.sh
+ExecStop=/usr/bin/docker compose stop
+# Cover compose --wait (600s) + create-namespace poll (180s) with margin.
+TimeoutStartSec=900
+TimeoutStopSec=120
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

@@ -15,7 +15,7 @@ Apache Superset is a web application for exploring data and building dashboards.
 - Official Superset 6.1.0 image, pinned by digest and rebuilt locally with `Flask-Caching` 2.3.1 and `psycopg2-binary` 2.9.9
 - Caddy reverse proxy with a Let's Encrypt short-lived certificate
 - Helper scripts to start, stop, restart, check status, rebuild the pinned image, and attach a custom domain
-- UFW allows SSH, HTTP, and HTTPS, plus PostgreSQL from the Docker bridge only
+- UFW allows SSH, HTTP, and HTTPS, plus PostgreSQL from the Docker bridge only; Docker publishes are filtered via DOCKER-USER
 - fail2ban enabled for SSH
 
 ## System Requirements
@@ -34,7 +34,8 @@ Superset needs at least 8 GB of RAM. Smaller Droplets will run out of memory whi
 - **Flask-Caching 2.3.1** and **psycopg2-binary 2.9.9**
 - **PostgreSQL 16** for local metadata (optional Managed Postgres)
 - **Caddy** on ports 80 and 443, proxying to `127.0.0.1:8088`
-- **UFW** and **fail2ban**
+- **UFW** — SSH (rate-limited), HTTP, HTTPS; PostgreSQL on `docker0` only; Docker publishes filtered via DOCKER-USER
+- **fail2ban**
 - **Docker Engine**
 
 ## Getting Started
@@ -106,6 +107,12 @@ You can also use `systemctl start|stop|restart|status superset` and `journalctl 
 | 5432 | PostgreSQL, Docker bridge only |
 
 Port 8088 is bound to `127.0.0.1` and is not open on the public interface.
+
+Docker-published ports are filtered via DOCKER-USER. Extra `-p` / compose publishes need `ufw route allow` on the **container** port (or bind `127.0.0.1:<host>:<container>` / use a Cloud Firewall). Example for a custom app published as `8080:8080`:
+
+```bash
+ufw route allow proto tcp from any to any port 8080 comment 'Custom App'
+```
 
 ## Credentials
 

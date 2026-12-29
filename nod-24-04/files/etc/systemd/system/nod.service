@@ -11,7 +11,8 @@ WorkingDirectory=/opt/nod/deployment/self-host
 Environment=NOD_DIR=/opt/nod
 ExecStart=/opt/start-nod.sh
 ExecStop=/opt/stop-nod.sh
-TimeoutStartSec=600
+# Must exceed start-nod.sh compose --wait-timeout (600s).
+TimeoutStartSec=900
 TimeoutStopSec=120
 
 [Install]

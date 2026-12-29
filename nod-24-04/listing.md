@@ -32,7 +32,7 @@ Nod's self-host stack recommends **2 vCPU, 8 GB RAM, and 50 GB disk** as a start
 ## Included System Components
 
 - **Ubuntu 24.04 LTS**
-- **Nod** `0.7.2` (pinned `nod-v0.7.2` git tag; Docker self-host stack)
+- **Nod** `0.10.16` (pinned `nod-v0.10.16` git tag; Docker self-host stack)
 - **Docker Engine** 25+ with Compose v2
 - **Caddy** reverse proxy (ports 80/443 → localhost:4310)
 - **PostgreSQL 17** (inside Compose)
@@ -102,8 +102,8 @@ Settings land in `/opt/nod/deployment/self-host/.env` as `LLM_PROVIDER=compatibl
 ## Updates
 
 ```bash
-sudo /opt/update-nod.sh            # latest nod-v* tag
-sudo /opt/update-nod.sh nod-v0.7.2 # pin a specific tag
+sudo /opt/update-nod.sh              # latest nod-v* tag
+sudo /opt/update-nod.sh nod-v0.10.16 # pin a specific tag
 ```
 
 Back up `/opt/nod/deployment/self-host/.env` before upgrading — especially `NOD_VAULT_KEY`. The database alone cannot recover saved credentials without that key. Official backup helpers live under `/opt/nod/deployment/self-host/` (`backup.sh` / `restore.sh`).
@@ -118,7 +118,8 @@ HTTPS already works on the droplet IP. For a hostname:
 
 ## Security Notes
 
-- Nod binds to loopback; only Caddy is public on 80/443
+- Nod is kept on loopback (`NOD_BIND_ADDRESS=127.0.0.1:4310` enforced on start); only host Caddy is public on 80/443
+- UFW is enabled with DOCKER-USER so undeclared Docker `-p` / compose publishes are blocked unless you `ufw route allow` them (or bind `127.0.0.1`)
 - One server belongs to one person — the access token grants full control
 - Keep workspace firewall settings from upstream Compose; they block cloud metadata from the sandbox
 - Rotate or restrict SSH keys; use UFW as configured

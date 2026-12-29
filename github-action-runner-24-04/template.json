@@ -4,7 +4,7 @@
     "image_name": "github-action-runner-24-04-snapshot-{{timestamp}}",
     "apt_packages": "apt-transport-https ca-certificates curl software-properties-common git build-essential jq unzip tar rsync libicu74 ufw",
     "application_name": "GitHub Actions Runner",
-    "application_version": "2.336.0"
+    "application_version": "2.339.0"
   },
   "sensitive-variables": ["do_api_token"],
   "builders": [

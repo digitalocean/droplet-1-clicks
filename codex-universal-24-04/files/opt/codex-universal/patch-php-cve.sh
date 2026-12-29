@@ -1,12 +1,14 @@
 #!/bin/bash
-# Rebuild phpenv PHP runtimes with the 2026-11-19 PHP security releases.
-# Addresses CVE-2026-115560 (critical RCE) and related CVEs; includes prior
-# CVE-2026-109618 / CVE-2026-109619 fixes. php-build definitions for these
-# versions ship on the default php-build branch (git pull before install).
+# Rebuild phpenv PHP runtimes with the 2026-12-17 PHP security releases.
+# Addresses Critical CVE-2026-128988 / CVE-2026-151070 / CVE-2026-150630 /
+# CVE-2026-151113 / CVE-2026-150691 and related fixes; includes prior
+# 2026-11-19 (CVE-2026-115560) and CVE-2026-109618 / CVE-2026-109619 floors.
+# php-build definitions for these versions ship on the default php-build
+# branch (git pull before install).
 
 set -euo pipefail
 
-PHP_PATCH_VERSIONS=(8.5.13 8.4.28 8.3.37 8.2.36)
+PHP_PATCH_VERSIONS=(8.5.14 8.4.29 8.3.38 8.2.37)
 PHP_SNAPSHOT_MAJORS=(8.5 8.4 8.3 8.2)
 
 # Upstream may rename default branch (phpenv: master -> main). Fetch that

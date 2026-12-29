@@ -77,6 +77,7 @@
         "common/scripts/014-ufw-apache.sh",
         "common/scripts/018-force-ssh-logout.sh",
         "common/scripts/020-application-tag.sh",
+        "common/scripts/99-apache-ownership-regression.sh",
         "common/scripts/900-cleanup.sh"
       ]
     }

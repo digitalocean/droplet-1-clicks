@@ -77,7 +77,7 @@
       ],
       "scripts": [
         "plausible-24-04/scripts/010-update-and-install.sh",
-        "common/scripts/014-ufw-http.sh",
+        "plausible-24-04/scripts/014-ufw-plausible.sh",
         "common/scripts/018-force-ssh-logout.sh",
         "common/scripts/020-application-tag.sh",
         "common/scripts/900-cleanup.sh"

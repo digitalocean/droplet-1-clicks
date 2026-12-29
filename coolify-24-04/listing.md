@@ -209,9 +209,12 @@ UFW firewall is pre-configured with the following ports:
 
 **Note:** Servers → localhost → SSH port must remain **22**. Do not set it to 8000 or 8080.
 
-**Add custom ports** (if needed for your applications):
+**Add custom ports** (if needed for Docker-published applications).
+Published ports are filtered via DOCKER-USER; `ufw route allow` must use the
+**container** port (Coolify UI is host `8000` → container `8080`). Example for
+a custom app published as `3000:3000`:
 ```bash
-ufw allow 3000/tcp comment 'Custom App'
+ufw route allow proto tcp from any to any port 3000 comment 'Custom App'
 ```
 
 ## Deploying Applications

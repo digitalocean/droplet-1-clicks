@@ -2,8 +2,6 @@
 set -e
 
 # Own the bits
-chown -R www-data: /var/log/apache2
-chown -R www-data: /etc/apache2
 chown -R www-data: /var/www
 
 # Install phpMyAdmin from upstream at a single pinned version (no Ubuntu package overlay).
