@@ -29,6 +29,13 @@ myip=$(hostname -I | awk '{print$1}')
 os_version="$(pkg_upstream_version opensearch)"
 dashboards_version="$(pkg_upstream_version opensearch-dashboards)"
 
+# Password is random and may include URI-reserved characters (!@#%&+=…);
+# encode only for the connection string — MOTD password line stays plaintext.
+admin_opensearch_password_urlencoded="$(
+  python3 -c 'import urllib.parse, sys; print(urllib.parse.quote(sys.argv[1], safe=""))' \
+    "${admin_opensearch_password}"
+)"
+
 cat <<EOF
 ********************************************************************************
 
@@ -41,7 +48,7 @@ Use the following credentials to manage OpenSearch:
     Password: ${admin_opensearch_password}
 
 Connection string for your OpenSearch:
-  https://admin:${admin_opensearch_password}@${myip}:9200
+  https://admin:${admin_opensearch_password_urlencoded}@${myip}:9200
 
 In a web browser, you can view:
  * OpenSearch API: https://${myip}:9200
