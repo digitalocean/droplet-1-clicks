@@ -27,9 +27,9 @@ sudo apt install docker-ce docker-ce-cli containerd.io -y
 # CVE-2026-111497 (Brotli RCE; trackers VULN-5695 / VULN-5716): require maj 24
 # at or above NODE_CVE_MIN. Raise NODE_CVE_MIN for future Node CVEs; never
 # remove the fail-closed check. Do not switch back to "nvm install node".
-# (Also fixed upstream in 22.23.4 / 26.12.1; this image stays on 24.x.)
+# (Also fixed upstream in 22.24.0 / 26.12.1; this image stays on 24.x.)
 # OpenClaw / auto-update need >=24.16; NemoClaw itself only needs >=22.19.
-export NODE_CVE_MIN=24.22.1
+export NODE_CVE_MIN=24.24.0
 
 curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.4/install.sh | bash
 
@@ -141,11 +141,34 @@ openshell --version
 
 # Stable PATH for non-interactive root shells (QA, cloud-init, ssh cmd).
 # nvm only loads from ~/.bashrc in interactive login shells.
+# Install a thin wrapper at /usr/local/bin/nemoclaw so later `nemoclaw onboard`
+# (extra agents) always remediates sandbox Node — plain symlink would skip that.
 if command -v nemoclaw >/dev/null 2>&1; then
-  ln -sfn "$(command -v nemoclaw)" /usr/local/bin/nemoclaw
+  mkdir -p /usr/local/libexec
+  ln -sfn "$(command -v nemoclaw)" /usr/local/libexec/nemoclaw
+  if [ -f /opt/nemoclaw-cli-wrapper.sh ]; then
+    install -m 0755 /opt/nemoclaw-cli-wrapper.sh /usr/local/bin/nemoclaw
+  else
+    ln -sfn /usr/local/libexec/nemoclaw /usr/local/bin/nemoclaw
+  fi
 fi
 
 # MOTD is provisioned under files/etc; ensure it is executable for login.
 if [ -f /etc/update-motd.d/99-one-click ]; then
   chmod +x /etc/update-motd.d/99-one-click
+fi
+
+# Post-reboot sandbox recovery for OpenShell 0.0.116 Error wedge
+# (NVIDIA/NemoClaw#15339). Linger so user gateway units survive reboot without
+# an interactive login; clean-stop avoids latching Error on graceful reboot.
+chmod +x /opt/nemoclaw-reboot-recover.sh \
+  /opt/nemoclaw-sandbox-clean-stop.sh \
+  /opt/nemoclaw-openshell-phase-repair.py 2>/dev/null || true
+if command -v loginctl >/dev/null 2>&1; then
+  loginctl enable-linger root 2>/dev/null || true
+fi
+if command -v systemctl >/dev/null 2>&1; then
+  systemctl daemon-reload 2>/dev/null || true
+  systemctl enable nemoclaw-reboot-recover.service 2>/dev/null || true
+  systemctl enable nemoclaw-sandbox-clean-stop.service 2>/dev/null || true
 fi

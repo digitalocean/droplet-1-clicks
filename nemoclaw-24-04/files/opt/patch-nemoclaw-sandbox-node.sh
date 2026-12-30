@@ -24,16 +24,19 @@
 
 set -euo pipefail
 
-NODE_CVE_MIN="${NODE_CVE_MIN:-24.22.1}"
-SANDBOX_NODE_FROM="node:24.22.1-trixie-slim@sha256:43b9ba1142b8dcf33fa8f922ca1be85714adc444e0586c7cf7726daaeabc1bea"
+NODE_CVE_MIN="${NODE_CVE_MIN:-24.24.0}"
+SANDBOX_NODE_FROM="node:24.24.0-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6"
+# Older digest pins still present on NemoClaw lkg Dockerfile.base / Hermes base.
 VULN_NODE_FROM="node:24.18.1-trixie-slim@sha256:ac39e4b5fcb2b1b34b20364fd58b2e898f3bb80731ee6f62a7536f9df3d6aadc"
+PREV_SANDBOX_NODE_FROM="node:24.22.1-trixie-slim@sha256:43b9ba1142b8dcf33fa8f922ca1be85714adc444e0586c7cf7726daaeabc1bea"
 # Hermes overlays Node from nodejs.org tarballs (not the OpenClaw FROM pin).
-HERMES_NODE_VERSION="24.22.1"
-HERMES_NPM_VERSION="11.19.1"
-HERMES_NODE_SHA_AMD64="eb6728e77c576a35162c122c45ccadf224d89ff00abc8dae46cc2897c6002d7c"
-HERMES_NODE_SHA_ARM64="33c37be234ba8bee041961047b19160f4d7d0f164e8e246f78bdd10feff148b3"
+HERMES_NODE_VERSION="24.24.0"
+HERMES_NPM_VERSION="11.21.3"
+HERMES_NODE_SHA_AMD64="dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937"
+HERMES_NODE_SHA_ARM64="b6f6681e3560e4d61ffbcd6686e25640624276f4b6b28015647bbeee0fb9a5a8"
 VULN_HERMES_NODE_SHA_AMD64="9f5eb6ac21845a66c493c91a253b1da32fd684e89e9b7202d4936982336be4ca"
 VULN_HERMES_NODE_SHA_ARM64="df224555a083b918e46260cc969838501b9f9a87140c1195e5b9597b56d5dae2"
+PREV_HERMES_NPM_VERSION="11.19.1"
 # Wait for onboard's OpenShell container to expose node (seconds).
 SANDBOX_NODE_WAIT_SECS="${SANDBOX_NODE_WAIT_SECS:-180}"
 SANDBOX_NODE_POLL_SECS="${SANDBOX_NODE_POLL_SECS:-3}"
@@ -55,7 +58,7 @@ node_meets_cve_floor() {
   maj="${actual%%.*}"
   case "$maj" in
     24) version_ge "$actual" "$NODE_CVE_MIN" ;;
-    22) version_ge "$actual" "22.23.4" ;;
+    22) version_ge "$actual" "22.24.0" ;;
     26) version_ge "$actual" "26.12.1" ;;
     *) return 1 ;;
   esac
@@ -136,23 +139,47 @@ hermes_dockerfile_already_patched() {
     && ! grep -Fq "$VULN_HERMES_NODE_SHA_ARM64" "$f"
 }
 
+openclaw_dockerfile_already_patched() {
+  local f="$1"
+  grep -Fq "$SANDBOX_NODE_FROM" "$f" \
+    && ! grep -Fq '24.18.1' "$f" \
+    && ! grep -Fq '24.22.1' "$f" \
+    && ! grep -Fq "$VULN_NODE_FROM" "$f" \
+    && ! grep -Fq "$PREV_SANDBOX_NODE_FROM" "$f"
+}
+
 patch_openclaw_dockerfile() {
   local f="$1"
   local tmp
 
-  if grep -Fq "$SANDBOX_NODE_FROM" "$f" \
-    && ! grep -Fq '24.18.1' "$f"
-  then
+  if openclaw_dockerfile_already_patched "$f"; then
     echo "Already patched for CVE-2026-111497: ${f}"
+    return 1
+  fi
+
+  # Skip files that have no known vulnerable / prior Node pin to rewrite.
+  if ! grep -Fq "$VULN_NODE_FROM" "$f" \
+    && ! grep -Fq "$PREV_SANDBOX_NODE_FROM" "$f" \
+    && ! grep -Fq '24.18.1' "$f" \
+    && ! grep -Fq '24.22.1' "$f"
+  then
+    echo "Skipping ${f}: no vulnerable OpenClaw Node pin (ok)."
     return 1
   fi
 
   echo "Patching OpenClaw sandbox Node pin in ${f} (defense-in-depth for --from builds)..."
   tmp="${f}.cve-patch.tmp"
-  sed "s|${VULN_NODE_FROM}|${SANDBOX_NODE_FROM}|g; s/24\\.18\\.1/24.22.1/g" "$f" >"$tmp"
+  sed \
+    -e "s|${VULN_NODE_FROM}|${SANDBOX_NODE_FROM}|g" \
+    -e "s|${PREV_SANDBOX_NODE_FROM}|${SANDBOX_NODE_FROM}|g" \
+    -e "s/24\\.18\\.1/${NODE_CVE_MIN}/g" \
+    -e "s/24\\.22\\.1/${NODE_CVE_MIN}/g" \
+    -e "s/test \"\$(npm --version)\" = \"${PREV_HERMES_NPM_VERSION}\"/test \"\$(npm --version)\" = \"${HERMES_NPM_VERSION}\"/g" \
+    -e "s/npm ${PREV_HERMES_NPM_VERSION}/npm ${HERMES_NPM_VERSION}/g" \
+    "$f" >"$tmp"
   mv "$tmp" "$f"
 
-  if ! grep -Fq "$SANDBOX_NODE_FROM" "$f" || grep -Fq '24.18.1' "$f"; then
+  if ! openclaw_dockerfile_already_patched "$f"; then
     echo "ERROR: failed to apply sandbox Node CVE pin in ${f}" >&2
     exit 1
   fi
@@ -245,7 +272,7 @@ assert_node_meets_cve_floor() {
     echo "${label}: node ${ver}"
     return 0
   fi
-  echo "ERROR: ${label}: Node ${ver} is below CVE-2026-111497 floor (need 24.x >= ${NODE_CVE_MIN}, or 22.23.4 / 26.12.1)" >&2
+  echo "ERROR: ${label}: Node ${ver} is below CVE floor (need 24.x >= ${NODE_CVE_MIN}, or 22.24.0 / 26.12.1)" >&2
   exit 1
 }
 
@@ -535,15 +562,15 @@ self_test() {
   echo "=== patch-nemoclaw-sandbox-node self-test ==="
 
   saved_min="$NODE_CVE_MIN"
-  NODE_CVE_MIN=24.22.1
+  NODE_CVE_MIN=24.24.0
 
-  if version_ge "24.22.1" "24.22.1"; then pass "version_ge equal"; else fail "version_ge equal"; fi
-  if version_ge "24.22.2" "24.22.1"; then pass "version_ge newer"; else fail "version_ge newer"; fi
-  if ! version_ge "24.18.1" "24.22.1"; then pass "version_ge older rejects"; else fail "version_ge older rejects"; fi
+  if version_ge "24.24.0" "24.24.0"; then pass "version_ge equal"; else fail "version_ge equal"; fi
+  if version_ge "24.24.1" "24.24.0"; then pass "version_ge newer"; else fail "version_ge newer"; fi
+  if ! version_ge "24.18.1" "24.24.0"; then pass "version_ge older rejects"; else fail "version_ge older rejects"; fi
 
-  if node_meets_cve_floor "v24.22.1"; then pass "floor accepts v24.22.1"; else fail "floor accepts v24.22.1"; fi
+  if node_meets_cve_floor "v24.24.0"; then pass "floor accepts v24.24.0"; else fail "floor accepts v24.24.0"; fi
   if ! node_meets_cve_floor "v24.18.1"; then pass "floor rejects v24.18.1"; else fail "floor rejects v24.18.1"; fi
-  if ! node_meets_cve_floor "24.22.1"; then pass "floor rejects missing v prefix"; else fail "floor rejects missing v prefix"; fi
+  if ! node_meets_cve_floor "24.24.0"; then pass "floor rejects missing v prefix"; else fail "floor rejects missing v prefix"; fi
   if ! node_meets_cve_floor "v20.19.0"; then pass "floor rejects wrong major"; else fail "floor rejects wrong major"; fi
 
   if is_openshell_sandbox_name "openshell-default--my-assistant-a1a28b5e"; then
@@ -595,7 +622,7 @@ EOF
     fail "hermes dockerfile patch apply"
   fi
   if patch_openclaw_dockerfile "$openclaw_tmp"; then
-    if grep -Fq "$SANDBOX_NODE_FROM" "$openclaw_tmp" && ! grep -Fq '24.18.1' "$openclaw_tmp"; then
+    if openclaw_dockerfile_already_patched "$openclaw_tmp"; then
       pass "openclaw dockerfile patch"
     else
       fail "openclaw dockerfile patch validation"
@@ -614,6 +641,23 @@ EOF
   else
     fail "openclaw already-patched short-circuit"
   fi
+
+  # NemoClaw lkg currently ships the prior marketplace pin (24.22.1), not 24.18.1.
+  cat >"$openclaw_tmp" <<EOF
+FROM ${PREV_SANDBOX_NODE_FROM}
+RUN test "\$(node --version)" = "v24.22.1" \\
+    && test "\$(npm --version)" = "${PREV_HERMES_NPM_VERSION}"
+EOF
+  if patch_openclaw_dockerfile "$openclaw_tmp" \
+    && openclaw_dockerfile_already_patched "$openclaw_tmp" \
+    && grep -Fq "v${NODE_CVE_MIN}" "$openclaw_tmp" \
+    && grep -Fq "$HERMES_NPM_VERSION" "$openclaw_tmp"
+  then
+    pass "openclaw prior-pin 24.22.1 upgrade"
+  else
+    fail "openclaw prior-pin 24.22.1 upgrade"
+  fi
+
   rm -f "$hermes_tmp" "$openclaw_tmp"
 
   NODE_CVE_MIN="$saved_min"
