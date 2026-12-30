@@ -64,6 +64,22 @@ apt-get -qqy -o Dpkg::Options::=--force-confdef install \
  jicofo jitsi-meet jitsi-meet-prosody jitsi-meet-turnserver \
  jitsi-meet-web jitsi-meet-web-config jitsi-videobridge2
 
+# MP-9244: keep rotate/setup helpers executable (owned here, not on the nginx CVE chmod list).
+chmod +x /var/lib/digitalocean/jitsi-rotate-instance-secrets.sh \
+  /var/lib/cloud/scripts/per-instance/000-jitsi-rotate-secrets.sh \
+  /var/complete-jitsi-setup.sh
+
+# Retry rotation on later boots if cloud-init's one-shot per-instance run fails.
+# Unit is provisioned from jitsi-24-04/files/etc/systemd/system/ before this script.
+# Do not start it during the image build.
+UNIT=/etc/systemd/system/jitsi-rotate-instance-secrets.service
+if [ ! -f "$UNIT" ]; then
+  echo "ERROR: missing ${UNIT} (Packer must copy jitsi-24-04/files/etc/)" >&2
+  exit 1
+fi
+systemctl daemon-reload
+systemctl enable jitsi-rotate-instance-secrets.service
+
 # install let's encrypt
 apt-get -qqy -o Dpkg::Options::=--force-confdef install python3-certbot-nginx
 

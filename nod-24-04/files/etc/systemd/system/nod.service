@@ -1,0 +1,19 @@
+[Unit]
+Description=Nod self-hosted personal agent
+After=docker.service network-online.target
+Requires=docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/nod/deployment/self-host
+Environment=NOD_DIR=/opt/nod
+ExecStart=/opt/start-nod.sh
+ExecStop=/opt/stop-nod.sh
+# Must exceed start-nod.sh compose --wait-timeout (600s).
+TimeoutStartSec=900
+TimeoutStopSec=120
+
+[Install]
+WantedBy=multi-user.target

@@ -4,6 +4,13 @@
 # Production mode (any non-loopback bind) refuses to start unless vm.max_map_count
 # is raised and discovery is set to a single node. If startup fails, the password
 # tools have nothing to talk to and the MOTD shows blank credentials.
+#
+# CVE-2026-114938 (Java4Shell): OpenJDK Base64 intrinsic RCE/DoS on x86-64 with
+# AVX512_VBMI. Elastic fixed releases bump the bundled JDK to 27.0.1.1+4
+# (Elasticsearch >= 9.5.7 / 9.4.10). Enforce that package floor and always apply
+# Elastic's recommended JVM mitigation before start.
+MIN_ES_VERSION=9.5.7
+MIN_ES_9410=9.4.10
 
 LOG=/var/log/elasticsearch-oneclick-setup.log
 touch "$LOG"
@@ -20,6 +27,86 @@ unlock_ssh() {
   # Reload keeps an open Droplet Console session. Restart drops it and the
   # page stays on "Connected" with a blank screen.
   systemctl reload ssh >>"$LOG" 2>&1 || systemctl restart ssh >>"$LOG" 2>&1 || true
+}
+
+normalize_es_upstream_version() {
+  local ver="$1"
+  # Drop Debian revision / epoch noise: "9.5.7", "9.5.7-1", "1:9.5.7"
+  ver="${ver##*:}"
+  ver="${ver%%[-+]*}"
+  printf '%s\n' "${ver}"
+}
+
+es_version_num() {
+  normalize_es_upstream_version "$(dpkg-query -W -f='${Version}' elasticsearch)"
+}
+
+es_meets_java4shell_floor() {
+  local ver="$1"
+  if dpkg --compare-versions "${ver}" ge "${MIN_ES_VERSION}"; then
+    return 0
+  fi
+  if dpkg --compare-versions "${ver}" ge "${MIN_ES_9410}" \
+    && dpkg --compare-versions "${ver}" lt 9.5.0; then
+    return 0
+  fi
+  return 1
+}
+
+apply_java4shell_jvm_mitigation() {
+  # Elastic mitigation Option 1 (ESA-2026-vpcg-q2wh): disable Base64 intrinsics.
+  install -d -m 0755 /etc/elasticsearch/jvm.options.d
+  printf '%s\n' '-XX:-UseBASE64Intrinsics' > /etc/elasticsearch/jvm.options.d/cve-2026-114938.options
+  chmod 644 /etc/elasticsearch/jvm.options.d/cve-2026-114938.options
+  if getent group elasticsearch >/dev/null 2>&1; then
+    chown root:elasticsearch /etc/elasticsearch/jvm.options.d/cve-2026-114938.options
+  fi
+}
+
+list_elasticsearch_apt_candidates() {
+  # Real apt versions (may include revision/epoch), not hard-coded equality pins.
+  {
+    apt-cache madison elasticsearch 2>/dev/null | awk -F'|' '{gsub(/^ +| +$/, "", $2); if ($2 != "") print $2}'
+    apt-cache policy elasticsearch 2>/dev/null | awk '
+      /Candidate:/ { print $2 }
+      /^ \*\*\* / { print $2 }
+      /^     [0-9]/ { print $1 }
+    '
+  } | awk 'NF && $0 != "(none)"' | sort -u
+}
+
+pick_fixed_elasticsearch_candidate() {
+  local cand norm best="" best_norm=""
+
+  while IFS= read -r cand; do
+    [ -n "${cand}" ] || continue
+    norm="$(normalize_es_upstream_version "${cand}")"
+    es_meets_java4shell_floor "${norm}" || continue
+
+    if [ -z "${best}" ] || dpkg --compare-versions "${norm}" gt "${best_norm}"; then
+      best="${cand}"
+      best_norm="${norm}"
+    elif [ "${norm}" = "${best_norm}" ] && dpkg --compare-versions "${cand}" gt "${best}"; then
+      # Prefer a newer debian revision of the same upstream (e.g. 9.5.7-1 > 9.5.7).
+      best="${cand}"
+    fi
+  done < <(list_elasticsearch_apt_candidates)
+
+  if [ -n "${best}" ]; then
+    printf '%s\n' "${best}"
+    return 0
+  fi
+  return 1
+}
+
+try_install_fixed_elasticsearch() {
+  local candidate
+  if ! candidate="$(pick_fixed_elasticsearch_candidate)"; then
+    log "ERROR: no apt candidate for elasticsearch meets Java4Shell floor (>=${MIN_ES_VERSION}, or >=${MIN_ES_9410} on 9.4.x)"
+    return 1
+  fi
+  log "Installing elasticsearch=${candidate} for CVE-2026-114938 (Java4Shell)"
+  NEEDRESTART_MODE=a apt-get --assume-yes install "elasticsearch=${candidate}" >>"$LOG" 2>&1
 }
 
 elasticPass=""
@@ -101,6 +188,24 @@ if ! NEEDRESTART_MODE=a apt-get --assume-yes install elasticsearch >>"$LOG" 2>&1
   log "elasticsearch package install failed"
   exit 0
 fi
+
+es_version="$(es_version_num)"
+if ! es_meets_java4shell_floor "${es_version}"; then
+  log "elasticsearch ${es_version} is below Java4Shell fix floor; selecting a fixed apt candidate"
+  try_install_fixed_elasticsearch || true
+  es_version="$(es_version_num)"
+fi
+
+# Always apply JVM mitigation so Java4Shell is closed even on fixed JDK hosts
+# (defense in depth) and on any brief window before a package bump.
+apply_java4shell_jvm_mitigation
+
+if ! es_meets_java4shell_floor "${es_version}"; then
+  log "ERROR: elasticsearch ${es_version} is below Java4Shell fix floor (need >=${MIN_ES_VERSION}, or >=${MIN_ES_9410} on 9.4.x). Refusing to finish setup."
+  exit 1
+fi
+log "elasticsearch ${es_version} meets Java4Shell package floor (CVE-2026-114938); JVM mitigation active"
+
 release_policy
 
 if [ -d /var/log/elasticsearch ]; then

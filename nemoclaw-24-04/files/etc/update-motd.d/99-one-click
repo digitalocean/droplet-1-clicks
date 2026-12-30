@@ -1,0 +1,37 @@
+#!/bin/sh
+#
+# Configured as part of the DigitalOcean 1-Click Image build process
+
+myip=$(hostname -I | awk '{print$1}')
+cat <<EOF
+********************************************************************************
+
+Welcome to DigitalOcean's 1-Click NemoClaw Droplet.
+
+To keep this Droplet secure, the UFW firewall is enabled.
+Public ports BLOCKED except 22 (SSH).
+
+OpenShell sandboxes reach host services from Docker bridges only
+(172.16.0.0/12 → TCP 8080 gateway, 11435 Ollama proxy, 4000 model router;
+not exposed to the internet).
+
+Docker-published ports (-p / compose ports:) are filtered by UFW via DOCKER-USER.
+NemoClaw / OpenShell are intended to be used over SSH (no public app ports).
+Extra public publishes need an explicit allow, e.g.:
+  ufw route allow proto tcp from any to any port <container-port>
+Or bind to localhost only:
+  docker run -p 127.0.0.1:6379:6379 ...
+
+GETTING STARTED
+
+  First login runs /etc/setup_wizard.sh (nemoclaw onboard).
+  After onboard:
+    nemoclaw <your-sandbox> connect
+    openclaw tui
+
+  SSH: ssh root@$myip
+
+********************************************************************************
+
+To delete this message of the day: rm -rf $(readlink -f ${0})
+EOF

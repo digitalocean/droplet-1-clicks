@@ -12,14 +12,14 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+    restart: unless-stopped
 
   web:
     build: .
-    ports:
-      - "3000:3000"
     environment:
       RAILS_ENV: ${RAILS_ENV}
       SECRET_KEY_BASE: ${SECRET_KEY_BASE}
+      RAILS_MASTER_KEY: ${RAILS_MASTER_KEY}
       DATABASE_URL: ${DATABASE_URL}
       RAILS_SERVE_STATIC_FILES: ${RAILS_SERVE_STATIC_FILES}
       RAILS_LOG_TO_STDOUT: ${RAILS_LOG_TO_STDOUT}
@@ -38,7 +38,7 @@ services:
     restart: unless-stopped
 
   nginx:
-    image: nginx:alpine
+    image: nginx:1.31.9-alpine
     ports:
       - "80:80"
       - "443:443"

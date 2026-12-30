@@ -33,7 +33,7 @@ Codex CLI is lightweight; most compute happens at the inference provider.
 ## Included System Components
 
 - **Ubuntu 24.04 LTS** – Base operating system
-- **Codex CLI** – OpenAI terminal coding agent (version 0.133.0)
+- **Codex CLI** – OpenAI terminal coding agent (version 0.166.0)
 - **DigitalOcean Serverless Inference** – Pre-configured inference provider
 - **Git** – Version control
 - **UFW Firewall** – SSH only (rate-limited)
@@ -81,7 +81,7 @@ On first SSH login, the wizard prompts for your key if it was not pre-configured
 
 To create a key:
 
-1. Go to https://cloud.digitalocean.com/gen-ai/model-access-keys
+1. Go to https://cloud.digitalocean.com/model-studio/manage-keys
 2. Click **Create Model Access Key**
 3. Copy the new key and use it with one of the options above
 

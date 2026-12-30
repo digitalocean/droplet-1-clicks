@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-APP_VERSION="${application_version:-0.2.0}"
+APP_VERSION="${application_version:-0.3.0}"
 BUZZ_IMAGE="ghcr.io/block/buzz:${APP_VERSION}"
 
 export DEBIAN_FRONTEND=noninteractive
