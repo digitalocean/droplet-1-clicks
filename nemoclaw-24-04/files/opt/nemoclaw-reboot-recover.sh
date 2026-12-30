@@ -70,7 +70,7 @@ gateway_start() {
 }
 
 start_exited_openshell_containers() {
-  local ids id
+  local ids id name line
   if ! command -v docker >/dev/null 2>&1; then
     return 0
   fi
@@ -79,8 +79,21 @@ start_exited_openshell_containers() {
     --filter 'label=openshell.ai/managed-by=openshell' \
     --filter 'status=exited' 2>/dev/null || true)"
   if [ -z "${ids}" ]; then
-    # Fallback: name prefix used by the docker driver.
-    ids="$(docker ps -aq --filter 'name=openshell-' --filter 'status=exited' 2>/dev/null || true)"
+    # Fallback: docker-driver sandboxes are named openshell-<ns>--<sandbox>-<suffix>.
+    # Do not start every exited container with an openshell- prefix (gateways, helpers).
+    ids=""
+    while IFS= read -r line; do
+      [ -n "${line}" ] || continue
+      id="${line%% *}"
+      name="${line#* }"
+      case "${name}" in
+        openshell-*--*)
+          ids="${ids:+${ids} }${id}"
+          ;;
+      esac
+    done <<EOF
+$(docker ps -a --filter 'status=exited' --format '{{.ID}} {{.Names}}' 2>/dev/null || true)
+EOF
   fi
   if [ -z "${ids}" ]; then
     log "no exited OpenShell containers"

@@ -14,6 +14,8 @@ Precedent:
 Safe constraints:
   - OpenShell CLI must report 0.0.116
   - Gateway must be stopped (caller responsibility)
+  - Only the two canonical gateway DB paths (or explicit --db)
+  - Only object_type='sandbox' rows; no all-objects fallback
   - Only mutates canonical single-byte Error phase varints
   - Leaves UUID, name, policy, mounts, exit codes untouched
 """
@@ -97,17 +99,12 @@ def openshell_version() -> str:
 
 
 def candidate_dbs() -> list[Path]:
+    """Only the two canonical gateway DB paths (no recursive discovery)."""
     home = Path(os.environ.get("HOME") or "/root")
     paths = [
         home / ".local/state/openshell/gateway/openshell.db",
         home / ".local/state/nemoclaw/openshell-docker-gateway/openshell.db",
     ]
-    # Also pick up any other gateway DBs under XDG state.
-    state = home / ".local/state"
-    if state.is_dir():
-        for p in state.rglob("openshell.db"):
-            if p not in paths:
-                paths.append(p)
     return [p for p in paths if p.is_file()]
 
 
@@ -130,13 +127,14 @@ def repair_db(db: Path, apply: bool) -> int:
     uri = db.resolve().as_uri() + ("?mode=rw" if apply else "?mode=ro")
     changed = 0
     with sqlite3.connect(uri, uri=True) as conn:
-        # Prefer typed sandbox rows; fall back to any objects with a payload.
+        # Sandbox-typed rows only — never fall back to mutating all objects.
         try:
             rows = conn.execute(
                 "SELECT rowid, payload FROM objects WHERE object_type='sandbox'"
             ).fetchall()
-        except sqlite3.Error:
-            rows = conn.execute("SELECT rowid, payload FROM objects").fetchall()
+        except sqlite3.Error as exc:
+            print(f"WARN: skip {db}: sandbox-typed objects query failed ({exc})")
+            return 0
 
         updates: list[tuple[bytes, int]] = []
         for rowid, payload in rows:
@@ -180,7 +178,7 @@ def main() -> int:
         "--db",
         action="append",
         type=Path,
-        help="Explicit openshell.db path (repeatable). Default: discover under ~/.local/state",
+        help="Explicit openshell.db path (repeatable). Default: canonical gateway paths only",
     )
     args = parser.parse_args()
 
