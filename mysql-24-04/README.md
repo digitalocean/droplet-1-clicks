@@ -13,7 +13,7 @@ Deploy MySQL with Apache, PHP, and phpMyAdmin on Ubuntu 24.04. MySQL is availabl
 
 In addition to the package installation, the 1-Click also:
 
-- Enables the UFW firewall to allow SSH (port `22`, rate limited), HTTP (port `80`), HTTPS (port `443`), and MySQL (port `3306`)
+- Enables the UFW firewall to allow SSH (port `22`, rate limited), HTTP (port `80`), and MySQL (port `3306`)
 - Sets MySQL credentials and creates an `admin` MySQL user for phpMyAdmin logins
 - Enables phpMyAdmin under Apache at `/phpmyadmin`
 - Preinstalls Certbot to make HTTPS setup easier
@@ -54,13 +54,14 @@ From a remote client, use the Droplet IP on port `3306` with a MySQL user allowe
 
 ## Setting Up SSL with Certbot
 
-Certbot is preinstalled. For a domain certificate with Apache, point DNS A records at the Droplet, then:
+Certbot is preinstalled. For a domain certificate with Apache, point DNS A records at the Droplet, then open HTTPS and run Certbot:
 
 ```bash
+ufw allow 443/tcp
 certbot --apache -d example.com -d www.example.com
 ```
 
-HTTPS on port `443` is already allowed through UFW. After HTTPS works, you can optionally deny plain HTTP:
+After HTTPS works, you can optionally deny plain HTTP:
 
 ```bash
 ufw delete allow 80/tcp
@@ -74,7 +75,7 @@ You can serve static files from `/var/www/html` using [SFTP](https://www.digital
 
 ## Droplet Summary
 
-- UFW firewall allows SSH (port 22, rate limited), HTTP (port 80), HTTPS (port 443), and MySQL (port 3306)
+- UFW firewall allows SSH (port 22, rate limited), HTTP (port 80), and MySQL (port 3306)
 - phpMyAdmin URL: `http://your-droplet-ip/phpmyadmin`
 - phpMyAdmin login user: `admin`
 - MySQL / phpMyAdmin passwords: `/root/.digitalocean_password`
