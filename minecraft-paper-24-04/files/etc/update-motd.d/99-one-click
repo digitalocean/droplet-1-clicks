@@ -4,13 +4,16 @@
 
 myip=$(hostname -I | awk '{print$1}')
 RAM_AVAILABLE=$(awk '/MemTotal/ {print $2}' /proc/meminfo)
+# Must match 001_onboot heap formula.
 RAM_FOR_MINECRAFT=$((RAM_AVAILABLE/1365))
 
 cat <<EOF
 ********************************************************************************
 
-Welcome to DigitalOcean's 1-Click PaperMC Droplet.
+Welcome to DigitalOcean's 1-Click PaperMC Droplet (Paper 26.3).
 
+* Required Droplet size: s-2vcpu-4gb (4 GB RAM / 2 vCPU) or larger
+  Vendor Portal: minMemory=4096, minCPU/vCPU=2
 
 * You can SSH to this Droplet in a terminal as root: ssh root@$myip
 
